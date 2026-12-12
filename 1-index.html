@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>حضور وانصراف</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#0f1216; --card:#171c22; --line:#242c36; --txt:#e9eef5; --muted:#93a1b1;
+    --green:#22c55e; --green-d:#16a34a; --orange:#f59e0b; --orange-d:#d97706;
+    --blue:#3b82f6; --gray:#64748b; --red:#ef4444;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--txt); font-family:"Segoe UI",Tahoma,"Noto Kufi Arabic",Arial,sans-serif;
+    min-height:100vh; padding:16px 14px calc(24px + env(safe-area-inset-bottom));
+    display:flex; flex-direction:column; gap:14px; max-width:560px; margin:0 auto;
+  }
+  header{display:flex; align-items:center; justify-content:space-between; gap:10px}
+  .title{font-size:20px; font-weight:800; letter-spacing:.2px}
+  .clock{text-align:left; line-height:1.25}
+  .clock .t{font-size:26px; font-weight:800; font-variant-numeric:tabular-nums}
+  .clock .d{font-size:12px; color:var(--muted)}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px}
+  label{display:block; font-size:13px; color:var(--muted); margin-bottom:8px}
+  select,input{
+    width:100%; background:#0c1014; color:var(--txt); border:1px solid var(--line);
+    border-radius:14px; padding:14px; font-size:17px; font-family:inherit; outline:none;
+  }
+  select:focus,input:focus{border-color:#3b82f6}
+  .hidden{display:none !important}
+  .state{display:flex; align-items:center; justify-content:space-between; gap:10px}
+  .who{font-size:20px; font-weight:800}
+  .chip{font-size:13px; font-weight:800; padding:6px 12px; border-radius:999px; white-space:nowrap}
+  .chip.present{background:rgba(34,197,94,.15); color:#4ade80; border:1px solid rgba(34,197,94,.35)}
+  .chip.out{background:rgba(245,158,11,.15); color:#fbbf24; border:1px solid rgba(245,158,11,.35)}
+  .chip.vacation{background:rgba(59,130,246,.15); color:#93c5fd; border:1px solid rgba(59,130,246,.35)}
+  .chip.absent{background:rgba(148,163,184,.12); color:#cbd5e1; border:1px solid rgba(148,163,184,.3)}
+  .times{display:flex; gap:18px; margin-top:12px; color:var(--muted); font-size:14px}
+  .times b{color:var(--txt); font-variant-numeric:tabular-nums}
+  .actions{display:flex; flex-direction:column; gap:12px}
+  button{font-family:inherit; border:0; border-radius:16px; font-weight:800; cursor:pointer}
+  .btn{height:64px; font-size:21px; color:#fff; display:flex; align-items:center; justify-content:center; gap:10px; transition:transform .06s,opacity .15s}
+  .btn:active{transform:scale(.985)}
+  .btn[disabled]{opacity:.32; cursor:default}
+  .btn.in{background:linear-gradient(180deg,var(--green),var(--green-d))}
+  .btn.out{background:linear-gradient(180deg,var(--orange),var(--orange-d))}
+  .btn.vac{background:linear-gradient(180deg,#475569,#334155)}
+  .ghost{background:#0c1014; color:var(--txt); border:1px solid var(--line); height:48px; font-size:15px; padding:0 16px}
+  .linkbtn{background:none; border:0; color:var(--muted); font-size:13px; text-decoration:underline; padding:8px 0 0; font-weight:600}
+  .toast{
+    position:fixed; inset-inline:14px; bottom:calc(20px + env(safe-area-inset-bottom));
+    background:#1f2937; border:1px solid var(--line); color:var(--txt); padding:14px 16px;
+    border-radius:14px; font-size:15px; font-weight:700; text-align:center; opacity:0;
+    transform:translateY(10px); transition:opacity .18s,transform .18s; pointer-events:none; z-index:50;
+  }
+  .toast.show{opacity:1; transform:translateY(0)}
+  .toast.err{background:#3b1414; border-color:#7f1d1d}
+  .muted{color:var(--muted); font-size:14px; line-height:1.6}
+  footer{margin-top:auto; padding-top:6px; display:flex; justify-content:center; gap:14px}
+  .install{display:none; height:46px; padding:0 20px; background:#1d4ed8; color:#fff; font-size:15px}
+  .install.show{display:inline-flex; align-items:center}
+  .spin{width:22px;height:22px;border:3px solid #334155;border-top-color:#93c5fd;border-radius:50%;animation:sp .8s linear infinite;margin:6px auto}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">حضور وانصراف</div>
+    <div class="clock">
+      <div class="t" id="clock">--:--</div>
+      <div class="d" id="today">—</div>
+    </div>
+  </header>
+
+  <div class="card hidden" id="loading"><div class="spin"></div></div>
+
+  <div class="card hidden" id="notconnected">
+    <div class="muted">البرنامج لسه مش متظبط على الموبايل ده.<br>كلم مدير المنطقة.</div>
+  </div>
+
+  <div class="card hidden" id="pickCard">
+    <label for="empSel">اختار اسمك</label>
+    <select id="empSel"><option value="">— اختار اسمك —</option></select>
+    <button class="linkbtn" id="codeToggle" type="button">أو اكتب كود الموظف</button>
+    <div class="hidden" id="codeBox" style="margin-top:10px; display:flex; gap:8px">
+      <input id="codeInput" inputmode="numeric" placeholder="كود الموظف">
+      <button class="ghost" id="codeOk" type="button">تأكيد</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="statusCard">
+    <div class="state">
+      <div class="who" id="empName">—</div>
+      <div class="chip absent" id="stateChip">—</div>
+    </div>
+    <div class="times">
+      <div>حضور <b id="inTime">—</b></div>
+      <div>انصراف <b id="outTime">—</b></div>
+    </div>
+  </div>
+
+  <div class="actions hidden" id="actions">
+    <button class="btn in" id="btnIn" type="button">حضور</button>
+    <button class="btn out" id="btnOut" type="button">انصراف</button>
+    <button class="btn vac" id="btnVac" type="button">dayoff</button>
+    <button class="ghost" id="btnSwitch" type="button">تغيير الاسم</button>
+  </div>
+
+  <footer>
+    <button class="install" id="installBtn" type="button">ثبّت البرنامج على الموبايل</button>
+  </footer>
+
+  <div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var API_FROM_CONFIG = !!(window.APP_CONFIG && window.APP_CONFIG.API_URL);
+  var API = API_FROM_CONFIG ? window.APP_CONFIG.API_URL : '';
+
+  // لو اللينك جاي فيه عنوان السيرفر (#api=...) نحفظه على الموبايل
+  (function () {
+    var m = (location.hash || '').match(/api=([^&]+)/);
+    if (m) {
+      try { localStorage.setItem('att_api', decodeURIComponent(m[1])); } catch (e) {}
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    }
+    if (!API) {
+      try { API = localStorage.getItem('att_api') || ''; } catch (e) { API = ''; }
+    }
+  })();
+
+  var state = { code: '', name: '', day: null, busy: false };
+
+  function $(id) { return document.getElementById(id); }
+  function show(id, on) { var el = $(id); if (el) el.classList.toggle('hidden', !on); }
+
+  var toastTimer = null;
+  function toast(msg, isErr) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.toggle('err', !!isErr);
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 3000);
+  }
+
+  function api(action, data) {
+    return new Promise(function (resolve, reject) {
+      if (!API) { reject(new Error('noconfig')); return; }
+      var name = 'cb' + Math.random().toString(36).slice(2);
+      var script = document.createElement('script');
+      var timer = setTimeout(function () { cleanup(); reject(new Error('timeout')); }, 25000);
+      function cleanup() {
+        clearTimeout(timer);
+        try { delete window[name]; } catch (e) { window[name] = undefined; }
+        if (script.parentNode) script.parentNode.removeChild(script);
+      }
+      window[name] = function (res) { cleanup(); resolve(res); };
+      script.onerror = function () { cleanup(); reject(new Error('net')); };
+      script.src = API + (API.indexOf('?') >= 0 ? '&' : '?') +
+        'action=' + encodeURIComponent(action) +
+        '&callback=' + name +
+        '&data=' + encodeURIComponent(JSON.stringify(data || {})) +
+        '&_=' + Date.now();
+      document.body.appendChild(script);
+    });
+  }
+
+  /* ---------------------------------------------------------- الساعة */
+
+  function tick() {
+    var d = new Date();
+    var hh = String(d.getHours()).padStart(2, '0');
+    var mm = String(d.getMinutes()).padStart(2, '0');
+    $('clock').textContent = hh + ':' + mm;
+    try {
+      $('today').textContent = d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+    } catch (e) {
+      $('today').textContent = d.toLocaleDateString();
+    }
+  }
+
+  /* -------------------------------------------------------- الحالة */
+
+  var STATUS_TEXT = { present: 'حاضر', out: 'انصرف', vacation: 'dayoff', absent: 'لم يحضر' };
+
+  function render() {
+    var day = state.day;
+    if (!day) return;
+    $('empName').textContent = day.name || state.name;
+    var chip = $('stateChip');
+    chip.className = 'chip ' + (day.status || 'absent');
+    chip.textContent = STATUS_TEXT[day.status] || 'لم يحضر';
+    $('inTime').textContent = day.inTime || '—';
+    $('outTime').textContent = day.outTime || '—';
+
+    var st = day.status;
+    var btnIn = $('btnIn'), btnOut = $('btnOut'), btnVac = $('btnVac');
+    btnIn.disabled = state.busy || st === 'present' || st === 'out' || st === 'vacation';
+    btnOut.disabled = state.busy || st !== 'present';
+    btnVac.disabled = state.busy || st === 'present' || st === 'out' || st === 'vacation';
+  }
+
+  function setBusy(b) { state.busy = b; render(); }
+
+  /* --------------------------------------------------------- التحميل */
+
+  async function loadDay() {
+    if (!state.code) return;
+    try {
+      var res = await api('myDay', { code: state.code });
+      if (!res || !res.ok) {
+        toast((res && res.message) || 'مش قادر أجيب بياناتك', true);
+        return;
+      }
+      state.day = res.day;
+      render();
+    } catch (e) {
+      toast(e.message === 'timeout' ? 'النت بطيء، جرب تاني' : 'مش قادر أوصل للسيرفر', true);
+    }
+  }
+
+  function pickName(code, name) {
+    state.code = code;
+    state.name = name;
+    try { localStorage.setItem('att_emp', code); } catch (e) {}
+    show('pickCard', false);
+    show('statusCard', true);
+    show('actions', true);
+    loadDay();
+  }
+
+  async function boot() {
+    tick();
+    setInterval(tick, 15000);
+
+    if (!API) { show('loading', false); show('notconnected', true); return; }
+
+    show('loading', true);
+    var res;
+    try {
+      res = await api('employeeList');
+    } catch (e) {
+      show('loading', false);
+      toast('مش قادر أوصل للسيرفر. اتأكد من النت.', true);
+      show('pickCard', true);
+      return;
+    }
+    show('loading', false);
+    if (!res || !res.ok) {
+      toast((res && res.message) || 'حصل خطأ', true);
+      show('pickCard', true);
+      return;
+    }
+    var list = res.employees || [];
+    var sel = $('empSel');
+    sel.innerHTML = '';
+    var opt0 = document.createElement('option');
+    opt0.value = '';
+    opt0.textContent = list.length ? '— اختار اسمك —' : '— مفيش موظفين متسجلين —';
+    sel.appendChild(opt0);
+    for (var i = 0; i < list.length; i++) {
+      var o = document.createElement('option');
+      o.value = list[i].code;
+      o.textContent = list[i].name;
+      sel.appendChild(o);
+    }
+
+    var saved = '';
+    try { saved = localStorage.getItem('att_emp') || ''; } catch (e) {}
+    if (saved) {
+      var found = list.filter(function (x) { return String(x.code) === String(saved); })[0];
+      if (found) { pickName(found.code, found.name); return; }
+    }
+    show('pickCard', true);
+  }
+
+  /* ---------------------------------------------------------- الأحداث */
+
+  $('empSel').addEventListener('change', function () {
+    var v = this.value;
+    if (!v) return;
+    pickName(v, this.options[this.selectedIndex].textContent);
+  });
+
+  $('codeToggle').addEventListener('click', function () {
+    var box = $('codeBox');
+    box.classList.toggle('hidden');
+    if (!box.classList.contains('hidden')) $('codeInput').focus();
+  });
+
+  $('codeOk').addEventListener('click', function () {
+    var c = $('codeInput').value.trim();
+    if (!c) return;
+    pickName(c, '');
+    $('codeInput').value = '';
+  });
+
+  $('btnSwitch').addEventListener('click', function () {
+    try { localStorage.removeItem('att_emp'); } catch (e) {}
+    state.code = ''; state.name = ''; state.day = null;
+    show('statusCard', false);
+    show('actions', false);
+    show('pickCard', true);
+    $('empSel').value = '';
+  });
+
+  async function act(action) {
+    if (!state.code || state.busy) return;
+    setBusy(true);
+    try {
+      var res = await api('mark', { code: state.code, act: action });
+      if (res && res.ok) {
+        state.day = res.day || state.day;
+        render();
+        toast(res.message || 'تم');
+      } else {
+        toast((res && res.message) || 'مش قادر أسجل', true);
+      }
+    } catch (e) {
+      toast(e.message === 'timeout' ? 'النت بطيء، جرب تاني' : 'مش قادر أوصل للسيرفر', true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  $('btnIn').addEventListener('click', function () { act('in'); });
+  $('btnOut').addEventListener('click', function () { act('out'); });
+  $('btnVac').addEventListener('click', function () { act('vacation'); });
+
+  /* ------------------------------------------------------- تثبيت البرنامج */
+
+  var installEvent = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    installEvent = e;
+    $('installBtn').classList.add('show');
+  });
+  $('installBtn').addEventListener('click', function () {
+    if (!installEvent) return;
+    installEvent.prompt();
+    installEvent.userChoice.then(function () {
+      installEvent = null;
+      $('installBtn').classList.remove('show');
+    });
+  });
+  window.addEventListener('appinstalled', function () {
+    $('installBtn').classList.remove('show');
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && state.code) loadDay();
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>

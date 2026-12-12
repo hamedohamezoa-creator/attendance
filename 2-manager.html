@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
+<meta name="robots" content="noindex, nofollow">
+<title>لوحة المدير</title>
+<link rel="icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#0f1216; --card:#171c22; --line:#242c36; --txt:#e9eef5; --muted:#93a1b1;
+    --green:#22c55e; --orange:#f59e0b; --blue:#3b82f6; --gray:#64748b; --red:#ef4444;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg); color:var(--txt); font-family:"Segoe UI",Tahoma,"Noto Kufi Arabic",Arial,sans-serif;
+    min-height:100vh; padding:16px 14px calc(28px + env(safe-area-inset-bottom));
+    display:flex; flex-direction:column; gap:12px; max-width:620px; margin:0 auto}
+  header{display:flex; align-items:center; justify-content:space-between}
+  .title{font-size:19px; font-weight:800}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px}
+  .card + .card{margin-top:0}
+  h2{font-size:17px; margin:0 0 6px}
+  h3{font-size:15px; margin:0 0 12px; color:#cbd5e1}
+  label{display:block; font-size:13px; color:var(--muted); margin:12px 0 6px}
+  input{width:100%; background:#0c1014; color:var(--txt); border:1px solid var(--line);
+    border-radius:13px; padding:13px; font-size:16px; font-family:inherit; outline:none}
+  input:focus{border-color:#3b82f6}
+  button{font-family:inherit; border:0; border-radius:13px; font-weight:800; cursor:pointer}
+  .primary{width:100%; height:52px; background:#2563eb; color:#fff; font-size:17px; margin-top:16px}
+  .ghost{background:#0c1014; color:var(--txt); border:1px solid var(--line); height:42px; padding:0 14px; font-size:14px}
+  .danger{background:rgba(239,68,68,.14); color:#fca5a5; border:1px solid rgba(239,68,68,.35); height:38px; padding:0 12px; font-size:13px}
+  .muted{color:var(--muted); font-size:13.5px; line-height:1.65}
+  .hidden{display:none !important}
+  .row{display:flex; align-items:center; justify-content:space-between; gap:10px}
+  .chips{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:14px}
+  .stat{background:#0c1014; border:1px solid var(--line); border-radius:14px; padding:10px 6px; text-align:center}
+  .stat b{display:block; font-size:20px; font-variant-numeric:tabular-nums}
+  .stat span{font-size:11.5px; color:var(--muted)}
+  .stat.p b{color:#4ade80} .stat.o b{color:#fbbf24} .stat.v b{color:#93c5fd} .stat.a b{color:#cbd5e1}
+  .emp{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-top:1px solid var(--line)}
+  .emp:first-child{border-top:0}
+  .emp .n{font-weight:700; font-size:15.5px}
+  .emp .c{font-size:12px; color:var(--muted); margin-top:3px}
+  .emp .tm{font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums; text-align:left; white-space:nowrap}
+  .chip{font-size:12px; font-weight:800; padding:5px 10px; border-radius:999px; white-space:nowrap}
+  .chip.present{background:rgba(34,197,94,.15); color:#4ade80}
+  .chip.out{background:rgba(245,158,11,.15); color:#fbbf24}
+  .chip.vacation{background:rgba(59,130,246,.15); color:#93c5fd}
+  .chip.absent{background:rgba(148,163,184,.12); color:#cbd5e1}
+  .inline{display:flex; gap:8px}
+  .inline input{flex:1}
+  .toast{position:fixed; inset-inline:14px; bottom:calc(20px + env(safe-area-inset-bottom));
+    background:#1f2937; border:1px solid var(--line); padding:14px 16px; border-radius:14px;
+    font-size:15px; font-weight:700; text-align:center; opacity:0; transform:translateY(10px);
+    transition:opacity .18s,transform .18s; pointer-events:none; z-index:50}
+  .toast.show{opacity:1; transform:translateY(0)}
+  .toast.err{background:#3b1414; border-color:#7f1d1d}
+  .share{background:#0c1014; border:1px solid var(--line); border-radius:12px; padding:11px;
+    font-size:12.5px; color:#93c5fd; word-break:break-all; direction:ltr; text-align:left; margin-bottom:10px}
+  .spin{width:22px;height:22px;border:3px solid #334155;border-top-color:#93c5fd;border-radius:50%;animation:sp .8s linear infinite;margin:6px auto}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">لوحة مدير المنطقة</div>
+    <div class="muted" id="hdrTime"></div>
+  </header>
+
+  <div class="card hidden" id="loading"><div class="spin"></div></div>
+
+  <div class="card hidden" id="setupCard">
+    <h2>أول مرة: اعمل حساب المدير</h2>
+    <p class="muted">الاسم والباسورد دول بتاعتك إنت، ومحدش يشوفهم. تقدر تغيرهم في أي وقت من تحت.</p>
+    <div id="apiWrap" class="hidden">
+      <label>رابط السيرفر</label>
+      <input id="apiInput" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+    <label>اسم المستخدم</label>
+    <input id="su" autocomplete="username" autocapitalize="none">
+    <label>الباسورد</label>
+    <input id="sp" type="password" autocomplete="new-password">
+    <label>تأكيد الباسورد</label>
+    <input id="sp2" type="password" autocomplete="new-password">
+    <button class="primary" id="setupBtn" type="button">إنشاء الحساب</button>
+  </div>
+
+  <div class="card hidden" id="loginCard">
+    <h2>تسجيل دخول المدير</h2>
+    <label>اسم المستخدم</label>
+    <input id="lu" autocomplete="username" autocapitalize="none">
+    <label>الباسورد</label>
+    <input id="lp" type="password" autocomplete="current-password">
+    <button class="primary" id="loginBtn" type="button">دخول</button>
+  </div>
+
+  <div id="dash" class="hidden">
+    <div class="card">
+      <div class="row">
+        <div>
+          <div style="font-size:15px;font-weight:800">النهاردة</div>
+          <div class="muted">آخر تحديث <b id="lastUpd">—</b></div>
+        </div>
+        <div class="inline">
+          <button class="ghost" id="refreshBtn" type="button">تحديث</button>
+          <button class="ghost" id="logoutBtn" type="button">خروج</button>
+        </div>
+      </div>
+      <div class="chips">
+        <div class="stat p"><b id="cPresent">0</b><span>حاضر</span></div>
+        <div class="stat o"><b id="cOut">0</b><span>انصرف</span></div>
+        <div class="stat v"><b id="cVac">0</b><span>dayoff</span></div>
+        <div class="stat a"><b id="cAbsent">0</b><span>لم يحضر</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>الموظفين النهاردة</h3>
+      <div id="empList"></div>
+    </div>
+
+    <div class="card">
+      <h3>إضافة موظف</h3>
+      <div class="inline">
+        <input id="newName" placeholder="اسم الموظف">
+        <input id="newCode" placeholder="الكود (اختياري)" inputmode="numeric" style="max-width:130px">
+      </div>
+      <button class="primary" id="addBtn" type="button">إضافة</button>
+      <h3 style="margin-top:22px">حذف موظف</h3>
+      <div id="allList"></div>
+    </div>
+
+    <div class="card">
+      <h3>بيانات الدخول</h3>
+      <p class="muted">غيّر اسم المستخدم أو الباسورد في أي وقت.</p>
+      <label>الباسورد الحالي</label>
+      <input id="curPass" type="password" autocomplete="current-password">
+      <label>اسم المستخدم الجديد</label>
+      <input id="newUser" autocapitalize="none">
+      <label>الباسورد الجديد</label>
+      <input id="newPass" type="password" autocomplete="new-password">
+      <button class="primary" id="saveCredsBtn" type="button">حفظ</button>
+    </div>
+
+    <div class="card">
+      <h3>لينك الموظفين</h3>
+      <p class="muted">ابعت اللينك ده للموظفين على واتساب. بيفتحوا منه البرنامج ويثبتوه على موبايلهم.</p>
+      <div class="share" id="shareLink">—</div>
+      <button class="ghost" id="copyBtn" type="button">نسخ اللينك</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var API_FROM_CONFIG = !!(window.APP_CONFIG && window.APP_CONFIG.API_URL);
+  var API = API_FROM_CONFIG ? window.APP_CONFIG.API_URL : '';
+  if (!API) { try { API = localStorage.getItem('att_api') || ''; } catch (e) { API = ''; } }
+
+  var token = '';
+  try { token = sessionStorage.getItem('att_token') || ''; } catch (e) {}
+  var pollTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+  function show(id, on) { $(id).classList.toggle('hidden', !on); }
+
+  var toastTimer = null;
+  function toast(msg, isErr) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.toggle('err', !!isErr);
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 3200);
+  }
+
+  function api(action, data) {
+    return new Promise(function (resolve, reject) {
+      if (!API) { reject(new Error('noconfig')); return; }
+      var name = 'cb' + Math.random().toString(36).slice(2);
+      var script = document.createElement('script');
+      var timer = setTimeout(function () { cleanup(); reject(new Error('timeout')); }, 25000);
+      function cleanup() {
+        clearTimeout(timer);
+        try { delete window[name]; } catch (e) { window[name] = undefined; }
+        if (script.parentNode) script.parentNode.removeChild(script);
+      }
+      window[name] = function (res) { cleanup(); resolve(res); };
+      script.onerror = function () { cleanup(); reject(new Error('net')); };
+      script.src = API + (API.indexOf('?') >= 0 ? '&' : '?') +
+        'action=' + encodeURIComponent(action) +
+        '&callback=' + name +
+        '&data=' + encodeURIComponent(JSON.stringify(data || {})) +
+        '&_=' + Date.now();
+      document.body.appendChild(script);
+    });
+  }
+
+  var STATUS_TEXT = { present: 'حاضر', out: 'انصرف', vacation: 'dayoff', absent: 'لم يحضر' };
+
+  /* ------------------------------------------------------------ الدخول */
+
+  async function boot() {
+    if (!API) {
+      show('loading', false);
+      show('setupCard', true);
+      show('apiWrap', true);
+      return;
+    }
+    show('loading', true);
+    var st;
+    try {
+      st = await api('managerStatus');
+    } catch (e) {
+      show('loading', false);
+      toast('مش قادر أوصل للسيرفر', true);
+      show('loginCard', true);
+      return;
+    }
+    show('loading', false);
+    if (st && st.configured === false) {
+      show('setupCard', true);
+      return;
+    }
+    if (token) {
+      var ok = await refresh();
+      if (ok) return;
+    }
+    show('loginCard', true);
+  }
+
+  function saveToken(t) {
+    token = t || '';
+    try {
+      if (token) sessionStorage.setItem('att_token', token);
+      else sessionStorage.removeItem('att_token');
+    } catch (e) {}
+  }
+
+  function onAuthed(t) {
+    saveToken(t);
+    show('loginCard', false);
+    show('setupCard', false);
+    show('dash', true);
+    if (API && !API_FROM_CONFIG) {
+      var link = location.origin + location.pathname.replace(/[^/]*$/, '') + 'index.html#api=' + encodeURIComponent(API);
+      $('shareLink').textContent = link;
+    } else {
+      $('shareLink').textContent = location.origin + location.pathname.replace(/[^/]*$/, '') + 'index.html';
+    }
+    refresh();
+    startPoll();
+  }
+
+  $('setupBtn').addEventListener('click', async function () {
+    var u = $('su').value.trim(), p = $('sp').value, p2 = $('sp2').value;
+    if (!API) {
+      var a = $('apiInput').value.trim();
+      if (!a) { toast('حط رابط السيرفر الأول', true); return; }
+      API = a;
+      try { localStorage.setItem('att_api', API); } catch (e) {}
+    }
+    if (u.length < 3) { toast('اسم المستخدم لازم 3 حروف على الأقل', true); return; }
+    if (p.length < 6) { toast('الباسورد لازم 6 حروف أو أرقام على الأقل', true); return; }
+    if (p !== p2) { toast('الباسورد مش زي التأكيد', true); return; }
+    try {
+      var res = await api('managerSetup', { user: u, pass: p });
+      if (!res || !res.ok) { toast((res && res.message) || 'مش قادر أعمل الحساب', true); return; }
+      $('sp').value = ''; $('sp2').value = '';
+      onAuthed(res.token);
+      toast('تم إنشاء حساب المدير');
+    } catch (e) {
+      toast('مش قادر أوصل للسيرفر', true);
+    }
+  });
+
+  $('loginBtn').addEventListener('click', async function () {
+    var u = $('lu').value.trim(), p = $('lp').value;
+    if (!u || !p) { toast('اكتب الاسم والباسورد', true); return; }
+    try {
+      var res = await api('managerLogin', { user: u, pass: p });
+      if (!res || !res.ok) { toast((res && res.message) || 'مش قادر أدخل', true); return; }
+      $('lp').value = '';
+      onAuthed(res.token);
+    } catch (e) {
+      toast('مش قادر أوصل للسيرفر', true);
+    }
+  });
+
+  $('logoutBtn').addEventListener('click', function () {
+    saveToken('');
+    stopPoll();
+    show('dash', false);
+    show('loginCard', true);
+    $('lu').value = '';
+    $('lp').value = '';
+  });
+
+  /* ------------------------------------------------------------ اللوحة */
+
+  function startPoll() {
+    stopPoll();
+    pollTimer = setInterval(function () {
+      if (!document.hidden) refresh();
+    }, 20000);
+  }
+  function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+  async function refresh() {
+    if (!token) return false;
+    var res;
+    try {
+      res = await api('managerData', { token: token });
+    } catch (e) {
+      toast('مش قادر أجيب البيانات', true);
+      return false;
+    }
+    if (!res || !res.ok) {
+      if (res && res.auth === false) {
+        saveToken('');
+        stopPoll();
+        show('dash', false);
+        show('loginCard', true);
+        toast('الجلسة خلصت، سجل دخول تاني', true);
+        return false;
+      }
+      toast((res && res.message) || 'حصل خطأ', true);
+      return false;
+    }
+    render(res);
+    return true;
+  }
+
+  function arDate(iso) {
+    if (!iso) return '';
+    var p = String(iso).split('-');
+    if (p.length !== 3) return iso;
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    try { return d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }); }
+    catch (e) { return iso; }
+  }
+
+  function render(data) {
+    $('lastUpd').textContent = data.now || '—';
+    $('hdrTime').textContent = arDate(data.today);
+    var s = data.summary || {};
+    $('cPresent').textContent = s.present || 0;
+    $('cOut').textContent = s.out || 0;
+    $('cVac').textContent = s.vacation || 0;
+    $('cAbsent').textContent = s.absent || 0;
+
+    var box = $('empList');
+    box.innerHTML = '';
+    var list = data.employees || [];
+    if (!list.length) {
+      box.innerHTML = '<div class="muted">مفيش موظفين متسجلين لسه. ضيفهم من تحت.</div>';
+    }
+    list.forEach(function (e) {
+      var row = document.createElement('div');
+      row.className = 'emp';
+      var left = document.createElement('div');
+      var n = document.createElement('div');
+      n.className = 'n';
+      n.textContent = e.name;
+      var c = document.createElement('div');
+      c.className = 'c';
+      c.textContent = 'كود ' + e.code;
+      left.appendChild(n);
+      left.appendChild(c);
+      var right = document.createElement('div');
+      right.style.textAlign = 'left';
+      var chip = document.createElement('div');
+      chip.className = 'chip ' + (e.status || 'absent');
+      chip.textContent = STATUS_TEXT[e.status] || 'لم يحضر';
+      var tm = document.createElement('div');
+      tm.className = 'tm';
+      tm.style.marginTop = '4px';
+      tm.textContent = 'حضور ' + (e.inTime || '—') + ' · انصراف ' + (e.outTime || '—');
+      right.appendChild(chip);
+      right.appendChild(tm);
+      row.appendChild(left);
+      row.appendChild(right);
+      box.appendChild(row);
+    });
+
+    var all = $('allList');
+    all.innerHTML = '';
+    var allList = data.allEmployees || [];
+    if (!allList.length) all.innerHTML = '<div class="muted">مفيش موظفين.</div>';
+    allList.forEach(function (e) {
+      var row = document.createElement('div');
+      row.className = 'emp';
+      var left = document.createElement('div');
+      left.innerHTML = '';
+      var n = document.createElement('div');
+      n.className = 'n';
+      n.textContent = e.name;
+      var c = document.createElement('div');
+      c.className = 'c';
+      c.textContent = 'كود ' + e.code;
+      left.appendChild(n);
+      left.appendChild(c);
+      var btn = document.createElement('button');
+      btn.className = 'danger';
+      btn.type = 'button';
+      btn.textContent = 'حذف';
+      btn.addEventListener('click', function () { removeEmp(e); });
+      row.appendChild(left);
+      row.appendChild(btn);
+      all.appendChild(row);
+    });
+  }
+
+  async function removeEmp(e) {
+    if (!confirm('تحذف ' + e.name + ' من القائمة؟')) return;
+    try {
+      var res = await api('managerRemove', { token: token, code: e.code });
+      if (res && res.ok) { toast(res.message || 'تم الحذف'); refresh(); }
+      else toast((res && res.message) || 'مش قادر أحذف', true);
+    } catch (err) { toast('مش قادر أوصل للسيرفر', true); }
+  }
+
+  $('addBtn').addEventListener('click', async function () {
+    var name = $('newName').value.trim();
+    var code = $('newCode').value.trim();
+    if (name.length < 2) { toast('اكتب اسم الموظف', true); return; }
+    try {
+      var res = await api('managerAdd', { token: token, name: name, code: code });
+      if (res && res.ok) {
+        $('newName').value = '';
+        $('newCode').value = '';
+        toast(res.message || 'تمت الإضافة');
+        refresh();
+      } else {
+        toast((res && res.message) || 'مش قادر أضيف', true);
+      }
+    } catch (err) { toast('مش قادر أوصل للسيرفر', true); }
+  });
+
+  $('saveCredsBtn').addEventListener('click', async function () {
+    var cur = $('curPass').value;
+    var nu = $('newUser').value.trim();
+    var np = $('newPass').value;
+    if (!cur) { toast('اكتب الباسورد الحالي', true); return; }
+    if (nu.length < 3) { toast('اسم المستخدم لازم 3 حروف على الأقل', true); return; }
+    if (np.length < 6) { toast('الباسورد الجديد لازم 6 حروف أو أرقام', true); return; }
+    try {
+      var res = await api('managerChange', { token: token, pass: cur, user: nu, newPass: np });
+      if (res && res.ok) {
+        saveToken(res.token);
+        $('curPass').value = ''; $('newUser').value = ''; $('newPass').value = '';
+        toast(res.message || 'تم التغيير');
+      } else {
+        toast((res && res.message) || 'مش قادر أغير', true);
+      }
+    } catch (e) { toast('مش قادر أوصل للسيرفر', true); }
+  });
+
+  $('refreshBtn').addEventListener('click', function () { refresh(); });
+
+  $('copyBtn').addEventListener('click', function () {
+    var txt = $('shareLink').textContent;
+    if (!txt || txt === '—') return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { toast('اتنسخ'); },
+        function () { toast('انسخه بإيدك', true); });
+    } else {
+      toast('انسخه بإيدك', true);
+    }
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && token) refresh();
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>
