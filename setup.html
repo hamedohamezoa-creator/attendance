@@ -263,7 +263,9 @@ function getSS_() {
   var id = props.getProperty(SPREADSHEET_PROP);
   if (id) {
     try {
-      return SpreadsheetApp.openById(id);
+      var existing = SpreadsheetApp.openById(id);
+      setupSheets_(existing);
+      return existing;
     } catch (err) {
       // الملف اتشال — نعمل واحد جديد
     }
