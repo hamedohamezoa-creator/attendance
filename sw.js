@@ -1,5 +1,7 @@
-/* Service worker: بيخلي البرنامج يفتح بسرعة ومن غير شريط المتصفح */
-var CACHE = 'attendance-v1';
+/* Service worker: بيخلي البرنامج يفتح بسرعة ومن غير شريط المتصفح
+   الملفات الأساسية (الصفحات والإعدادات) بتتجاب من النت الأول
+   عشان أي تحديث يوصله على طول، والكاش بيبقى احتياطي لو النت قطع. */
+var CACHE = 'attendance-v3';
 var SHELL = [
   './',
   './index.html',
@@ -13,7 +15,7 @@ var SHELL = [
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (c) {
-      return c.addAll(SHELL);
+      return c.addAll(SHELL).catch(function () {});
     }).then(function () { return self.skipWaiting(); })
   );
 });
@@ -35,6 +37,29 @@ self.addEventListener('fetch', function (e) {
   // طلبات السيرفر (Apps Script) تروح على النت على طول
   if (url.origin !== self.location.origin) return;
 
+  var isCore = req.mode === 'navigate' ||
+    /\.(html|js|json)$/.test(url.pathname) ||
+    url.pathname.slice(-1) === '/';
+
+  if (isCore) {
+    // نت الأول، والكاش احتياطي
+    e.respondWith(
+      fetch(req).then(function (res) {
+        if (res && res.status === 200) {
+          var copy = res.clone();
+          caches.open(CACHE).then(function (c) { c.put(req, copy); });
+        }
+        return res;
+      }).catch(function () {
+        return caches.match(req).then(function (hit) {
+          return hit || caches.match('./index.html');
+        });
+      })
+    );
+    return;
+  }
+
+  // الصور والأيقونات: كاش الأول
   e.respondWith(
     caches.match(req).then(function (hit) {
       if (hit) return hit;
@@ -44,8 +69,6 @@ self.addEventListener('fetch', function (e) {
           caches.open(CACHE).then(function (c) { c.put(req, copy); });
         }
         return res;
-      }).catch(function () {
-        return caches.match('./index.html');
       });
     })
   );
