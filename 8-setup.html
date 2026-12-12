@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>تركيب البرنامج — مرة واحدة</title>
+<style>
+ body{background:#0f1216;color:#e9eef5;font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0;padding:18px 16px 60px;max-width:640px;margin:0 auto;line-height:1.75}
+ h1{font-size:20px;margin:0 0 14px}
+ h2{font-size:16px;margin:22px 0 8px;color:#93c5fd}
+ ol{padding-inline-start:20px;margin:0}
+ li{margin:8px 0;font-size:15px}
+ a{color:#93c5fd}
+ code{background:#0c1014;padding:2px 6px;border-radius:6px;font-size:13px;direction:ltr;display:inline-block}
+ pre{background:#0c1014;border:1px solid #242c36;border-radius:12px;padding:12px;overflow:auto;max-height:320px;font-size:11px;direction:ltr;text-align:left;line-height:1.4}
+ button{background:#2563eb;color:#fff;border:0;border-radius:12px;padding:14px 20px;font-size:16px;font-weight:800;font-family:inherit;width:100%;margin:12px 0}
+ .note{background:#171c22;border:1px solid #242c36;border-radius:12px;padding:12px;font-size:14px;color:#93a1b1}
+</style>
+</head>
+<body>
+<h1>تركيب البرنامج (مرة واحدة بس)</h1>
+<div class="note">الخطوات دي بتتعمل مرة واحدة على حسابك إنت. بعدها البرنامج بيشتغل لوحده.</div>
+
+<h2>1) افتح محرر الأكواد</h2>
+<ol>
+  <li>افتح <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com/home/projects/create</a></li>
+  <li>لو طلب تسجيل دخول، سجل بحسابك.</li>
+</ol>
+
+<h2>2) الصق الكود</h2>
+<ol>
+  <li>امسح الكود اللي موجود في المحرر كله.</li>
+  <li>اضغط الزرار اللي تحت (نسخ الكود)، وبعدين الصق في المحرر.</li>
+</ol>
+<button id="copy" type="button">نسخ الكود</button>
+<pre id="code">/**
+ * حضور وانصراف — السيرفر (Google Apps Script)
+ * ملف واحد: الصقه في محرر Apps Script وبس.
+ * البيانات بتتخزن في جوجل شيت خاص بحسابك، والموقع بيقرا ويكتب عن طريقه.
+ */
+/**
+ * حضور وانصراف — المنطق الأساسي
+ * دوال نقية (بدون أي خدمة من خدمات Google) عشان تتنفذ زي ما هي
+ * على Apps Script وعلى سيرفر الاختبار المحلي.
+ */
+
+var STATUS = { PRESENT: &#x27;present&#x27;, OUT: &#x27;out&#x27;, VACATION: &#x27;vacation&#x27;, ABSENT: &#x27;absent&#x27; };
+
+var STATUS_AR = {
+  present: &#x27;حاضر&#x27;,
+  out: &#x27;انصرف&#x27;,
+  vacation: &#x27;إجازة&#x27;,
+  absent: &#x27;لم يحضر&#x27;
+};
+
+function pad2_(n) {
+  return (n &lt; 10 ? &#x27;0&#x27; : &#x27;&#x27;) + n;
+}
+
+function hm_(d) {
+  return pad2_(d.getHours()) + &#x27;:&#x27; + pad2_(d.getMinutes());
+}
+
+function dateKeyFromDate_(d) {
+  return d.getFullYear() + &#x27;-&#x27; + pad2_(d.getMonth() + 1) + &#x27;-&#x27; + pad2_(d.getDate());
+}
+
+function findEmployee_(employees, code) {
+  code = String(code == null ? &#x27;&#x27; : code).trim();
+  for (var i = 0; i &lt; employees.length; i++) {
+    if (String(employees[i].code) === code &amp;&amp; employees[i].active !== false) return employees[i];
+  }
+  return null;
+}
+
+function findRow_(rows, todayKey, code) {
+  code = String(code == null ? &#x27;&#x27; : code).trim();
+  for (var i = 0; i &lt; rows.length; i++) {
+    if (rows[i].date === todayKey &amp;&amp; String(rows[i].code) === code) return rows[i];
+  }
+  return null;
+}
+
+/** حالة كل الموظفين النشطين في يوم معين */
+function dayStatus_(employees, rows, todayKey) {
+  var out = [];
+  for (var i = 0; i &lt; employees.length; i++) {
+    var e = employees[i];
+    if (e.active === false) continue;
+    var row = findRow_(rows, todayKey, e.code);
+    out.push({
+      code: String(e.code),
+      name: e.name,
+      status: row ? row.status : STATUS.ABSENT,
+      inTime: row ? row.in : &#x27;&#x27;,
+      outTime: row ? row.out : &#x27;&#x27;
+    });
+  }
+  return out;
+}
+
+/**
+ * تسجيل حركة (حضور / انصراف / إجازة).
+ * بترجع { ok, message, row } — وبتضيف صف جديد في rows لو مفيش صف لليوم.
+ */
+function applyAction_(rows, employees, code, action, todayKey, nowHm) {
+  var emp = findEmployee_(employees, code);
+  if (!emp) return { ok: false, message: &#x27;الموظف مش موجود في القائمة. كلم مدير المنطقة.&#x27; };
+
+  var row = findRow_(rows, todayKey, emp.code);
+
+  if (action === &#x27;in&#x27;) {
+    if (row &amp;&amp; row.status === STATUS.VACATION) {
+      return { ok: false, message: &#x27;إنت مسجل إجازة النهاردة.&#x27; };
+    }
+    if (row &amp;&amp; row.in) {
+      return { ok: true, message: &#x27;إنت مسجل حضور الساعة &#x27; + row.in + &#x27; خلاص.&#x27;, row: row };
+    }
+    if (!row) {
+      row = { date: todayKey, code: String(emp.code), name: emp.name, status: STATUS.PRESENT, in: nowHm, out: &#x27;&#x27; };
+      rows.push(row);
+    } else {
+      row.name = emp.name;
+      row.status = STATUS.PRESENT;
+      row.in = nowHm;
+    }
+    return { ok: true, message: &#x27;تم تسجيل الحضور الساعة &#x27; + nowHm, row: row };
+  }
+
+  if (action === &#x27;out&#x27;) {
+    if (!row || !row.in) return { ok: false, message: &#x27;لازم تسجل حضور الأول.&#x27; };
+    if (row.out) return { ok: true, message: &#x27;إنت مسجل انصراف الساعة &#x27; + row.out + &#x27; خلاص.&#x27;, row: row };
+    row.out = nowHm;
+    row.status = STATUS.OUT;
+    return { ok: true, message: &#x27;تم تسجيل الانصراف الساعة &#x27; + nowHm, row: row };
+  }
+
+  if (action === &#x27;vacation&#x27;) {
+    if (row &amp;&amp; row.in) return { ok: false, message: &#x27;إنت حاضر النهاردة. الإجازة تتسجل قبل الحضور.&#x27; };
+    if (row &amp;&amp; row.status === STATUS.VACATION) {
+      return { ok: true, message: &#x27;إنت مسجل إجازة النهاردة خلاص.&#x27;, row: row };
+    }
+    if (!row) {
+      row = { date: todayKey, code: String(emp.code), name: emp.name, status: STATUS.VACATION, in: &#x27;&#x27;, out: &#x27;&#x27; };
+      rows.push(row);
+    } else {
+      row.name = emp.name;
+      row.status = STATUS.VACATION;
+      row.in = &#x27;&#x27;;
+      row.out = &#x27;&#x27;;
+    }
+    return { ok: true, message: &#x27;تم تسجيل إجازة النهاردة&#x27;, row: row };
+  }
+
+  return { ok: false, message: &#x27;طلب غير معروف.&#x27; };
+}
+
+/** ملخص الأعداد لصفحة المدير */
+function summarize_(list) {
+  var s = { present: 0, out: 0, vacation: 0, absent: 0, total: list.length };
+  for (var i = 0; i &lt; list.length; i++) {
+    var k = list[i].status;
+    if (s[k] === undefined) k = &#x27;absent&#x27;;
+    s[k]++;
+  }
+  return s;
+}
+
+/** أقل كود فاضي (رقم متسلسل) */
+function nextCode_(employees) {
+  var max = 0;
+  for (var i = 0; i &lt; employees.length; i++) {
+    var n = parseInt(String(employees[i].code), 10);
+    if (!isNaN(n) &amp;&amp; n &gt; max) max = n;
+  }
+  return String(max + 1);
+}
+
+/**
+ * حضور وانصراف — خادم البيانات (Apps Script)
+ * واجهة JSON بسيطة بتشتغل من أي موقع تاني عن طريق JSONP.
+ * البيانات كلها في جوجل شيت خاص بصاحب الحساب.
+ */
+
+var SPREADSHEET_PROP = &#x27;SPREADSHEET_ID&#x27;;
+var EMP_SHEET = &#x27;الموظفين&#x27;;
+var ATT_SHEET = &#x27;الحضور&#x27;;
+var TOKEN_TTL = 21600; // 6 ساعات
+
+/* ---------------------------------------------------------------- الراوتر */
+
+function doGet(e) {
+  var p = (e &amp;&amp; e.parameter) || {};
+  var res;
+  try {
+    res = dispatch_(p.action || &#x27;&#x27;, parseData_(p.data));
+  } catch (err) {
+    res = { ok: false, message: &#x27;حصل خطأ في السيرفر: &#x27; + errText_(err) };
+  }
+  return reply_(res, p.callback);
+}
+
+function doPost(e) {
+  var body = {};
+  try {
+    body = JSON.parse((e &amp;&amp; e.postData &amp;&amp; e.postData.contents) || &#x27;{}&#x27;);
+  } catch (err) {
+    body = {};
+  }
+  var res;
+  try {
+    res = dispatch_(body.action || &#x27;&#x27;, body.data || {});
+  } catch (err) {
+    res = { ok: false, message: &#x27;حصل خطأ في السيرفر: &#x27; + errText_(err) };
+  }
+  return reply_(res, body.callback || &#x27;&#x27;);
+}
+
+function parseData_(raw) {
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch (err) {
+    return {};
+  }
+}
+
+function errText_(err) {
+  if (!err) return &#x27;خطأ غير معروف&#x27;;
+  return String(err.message || err);
+}
+
+function reply_(res, callback) {
+  var json = JSON.stringify(res);
+  if (callback) {
+    return ContentService.createTextOutput(callback + &#x27;(&#x27; + json + &#x27;)&#x27;)
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+}
+
+function dispatch_(action, data) {
+  switch (action) {
+    case &#x27;employeeList&#x27;: return getEmployeeList();
+    case &#x27;myDay&#x27;: return getMyDay(data.code);
+    case &#x27;mark&#x27;: return markAttendance(data.code, data.act);
+    case &#x27;managerStatus&#x27;: return managerStatus();
+    case &#x27;managerSetup&#x27;: return managerSetup(data.user, data.pass);
+    case &#x27;managerLogin&#x27;: return managerLogin(data.user, data.pass);
+    case &#x27;managerData&#x27;: return managerData(data.token);
+    case &#x27;managerAdd&#x27;: return addEmployee(data.token, data.name, data.code);
+    case &#x27;managerRemove&#x27;: return removeEmployee(data.token, data.code);
+    case &#x27;managerChange&#x27;: return changeCredentials(data.token, data.pass, data.user, data.newPass);
+    default: return { ok: false, message: &#x27;طلب غير معروف.&#x27; };
+  }
+}
+
+/* ------------------------------------------------------------- التهيئة */
+
+function getSS_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty(SPREADSHEET_PROP);
+  if (id) {
+    try {
+      return SpreadsheetApp.openById(id);
+    } catch (err) {
+      // الملف اتشال — نعمل واحد جديد
+    }
+  }
+  var ss = SpreadsheetApp.create(&#x27;حضور وانصراف - بيانات&#x27;);
+  props.setProperty(SPREADSHEET_PROP, ss.getId());
+  setupSheets_(ss);
+  return ss;
+}
+
+function setupSheets_(ss) {
+  var emp = ss.getSheetByName(EMP_SHEET);
+  if (!emp) {
+    emp = ss.insertSheet(EMP_SHEET);
+    emp.getRange(1, 1, 1, 4).setValues([[&#x27;الكود&#x27;, &#x27;الاسم&#x27;, &#x27;الحالة&#x27;, &#x27;تاريخ الإضافة&#x27;]]);
+    emp.setFrozenRows(1);
+    emp.getRange(&#x27;A:A&#x27;).setNumberFormat(&#x27;@&#x27;);
+  }
+  var att = ss.getSheetByName(ATT_SHEET);
+  if (!att) {
+    att = ss.insertSheet(ATT_SHEET);
+    att.getRange(1, 1, 1, 6).setValues([[&#x27;التاريخ&#x27;, &#x27;الكود&#x27;, &#x27;الاسم&#x27;, &#x27;الحالة&#x27;, &#x27;حضور&#x27;, &#x27;انصراف&#x27;]]);
+    att.setFrozenRows(1);
+  }
+  att.getRange(&#x27;A:A&#x27;).setNumberFormat(&#x27;@&#x27;);
+  att.getRange(&#x27;E:F&#x27;).setNumberFormat(&#x27;@&#x27;);
+  var def = ss.getSheetByName(&#x27;Sheet1&#x27;);
+  if (def) ss.deleteSheet(def);
+}
+
+function props_() {
+  return PropertiesService.getScriptProperties();
+}
+
+function sha256Hex_(str) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, str, Utilities.Charset.UTF_8);
+  var out = &#x27;&#x27;;
+  for (var i = 0; i &lt; bytes.length; i++) {
+    var b = bytes[i] &lt; 0 ? bytes[i] + 256 : bytes[i];
+    out += (b &lt; 16 ? &#x27;0&#x27; : &#x27;&#x27;) + b.toString(16);
+  }
+  return out;
+}
+
+/* --------------------------------------------------------- قراءة البيانات */
+
+function readEmployees_(ss) {
+  var sh = ss.getSheetByName(EMP_SHEET);
+  var v = sh.getDataRange().getValues();
+  var list = [];
+  for (var i = 1; i &lt; v.length; i++) {
+    var code = String(v[i][0] == null ? &#x27;&#x27; : v[i][0]).trim();
+    var name = String(v[i][1] == null ? &#x27;&#x27; : v[i][1]).trim();
+    if (!code || !name) continue;
+    list.push({
+      code: code,
+      name: name,
+      active: String(v[i][2] == null ? &#x27;&#x27; : v[i][2]).trim() !== &#x27;موقوف&#x27;,
+      _row: i + 1
+    });
+  }
+  return list;
+}
+
+function readAttendance_(ss) {
+  var sh = ss.getSheetByName(ATT_SHEET);
+  var v = sh.getDataRange().getValues();
+  var rows = [];
+  for (var i = 1; i &lt; v.length; i++) {
+    var dateVal = v[i][0];
+    var dateKey = dateVal instanceof Date ? dateKeyFromDate_(dateVal) : String(dateVal == null ? &#x27;&#x27; : dateVal).trim();
+    var code = String(v[i][1] == null ? &#x27;&#x27; : v[i][1]).trim();
+    if (!dateKey || !code) continue;
+    rows.push({
+      date: dateKey,
+      code: code,
+      name: String(v[i][2] == null ? &#x27;&#x27; : v[i][2]).trim(),
+      status: String(v[i][3] == null ? &#x27;&#x27; : v[i][3]).trim(),
+      in: timeText_(v[i][4]),
+      out: timeText_(v[i][5]),
+      _row: i + 1
+    });
+  }
+  return rows;
+}
+
+function timeText_(val) {
+  if (val instanceof Date) return hm_(val);
+  return String(val == null ? &#x27;&#x27; : val).trim();
+}
+
+/* ------------------------------------------------------- صفحة الموظف */
+
+function getEmployeeList() {
+  var ss = getSS_();
+  var list = readEmployees_(ss);
+  var out = [];
+  for (var i = 0; i &lt; list.length; i++) {
+    if (list[i].active) out.push({ code: list[i].code, name: list[i].name });
+  }
+  out.sort(function (a, b) { return a.name.localeCompare(b.name, &#x27;ar&#x27;); });
+  return { ok: true, employees: out };
+}
+
+function getMyDay(code) {
+  var ss = getSS_();
+  var now = new Date();
+  var todayKey = dateKeyFromDate_(now);
+  var emps = readEmployees_(ss);
+  var emp = findEmployee_(emps, code);
+  if (!emp) return { ok: false, message: &#x27;الاسم مش موجود في القائمة. كلم مدير المنطقة.&#x27; };
+  var list = dayStatus_(emps, readAttendance_(ss), todayKey);
+  for (var i = 0; i &lt; list.length; i++) {
+    if (String(list[i].code) === String(emp.code)) {
+      return { ok: true, day: list[i], today: todayKey, now: hm_(now) };
+    }
+  }
+  return { ok: false, message: &#x27;الاسم مش موجود في القائمة. كلم مدير المنطقة.&#x27; };
+}
+
+function markAttendance(code, action) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, message: &#x27;السيرفر مشغول، جرب تاني بعد لحظة.&#x27; };
+  try {
+    var ss = getSS_();
+    var now = new Date();
+    var todayKey = dateKeyFromDate_(now);
+    var nowHm = hm_(now);
+    var emps = readEmployees_(ss);
+    var rows = readAttendance_(ss);
+    var res = applyAction_(rows, emps, code, action, todayKey, nowHm);
+    if (!res.ok) return res;
+
+    var sh = ss.getSheetByName(ATT_SHEET);
+    var r = res.row;
+    if (r._row) {
+      sh.getRange(r._row, 3, 1, 4).setValues([[r.name, r.status, r.in, r.out]]);
+    } else {
+      sh.appendRow([r.date, r.code, r.name, r.status, r.in, r.out]);
+    }
+    sh.getRange(&#x27;A:A&#x27;).setNumberFormat(&#x27;@&#x27;);
+    sh.getRange(&#x27;E:F&#x27;).setNumberFormat(&#x27;@&#x27;);
+
+    var list = dayStatus_(emps, readAttendance_(ss), todayKey);
+    var day = null;
+    for (var i = 0; i &lt; list.length; i++) {
+      if (String(list[i].code) === String(code)) day = list[i];
+    }
+    return { ok: true, message: res.message, day: day, today: todayKey };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------- صفحة المدير */
+
+function isConfigured_() {
+  return !!props_().getProperty(&#x27;MGR_USER&#x27;);
+}
+
+function managerStatus() {
+  return { ok: true, configured: isConfigured_() };
+}
+
+function managerSetup(user, pass) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, message: &#x27;السيرفر مشغول، جرب تاني.&#x27; };
+  try {
+    if (isConfigured_()) return { ok: false, message: &#x27;حساب المدير متعمل خلاص.&#x27; };
+    user = String(user == null ? &#x27;&#x27; : user).trim();
+    pass = String(pass == null ? &#x27;&#x27; : pass);
+    if (user.length &lt; 3) return { ok: false, message: &#x27;اسم المستخدم لازم 3 حروف على الأقل.&#x27; };
+    if (pass.length &lt; 6) return { ok: false, message: &#x27;الباسورد لازم 6 حروف أو أرقام على الأقل.&#x27; };
+    saveCreds_(user, pass);
+    return { ok: true, token: makeToken_(user), message: &#x27;تم إنشاء حساب المدير.&#x27; };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function managerLogin(user, pass) {
+  if (!isConfigured_()) return { ok: false, configured: false, message: &#x27;حساب المدير لسه متعملش.&#x27; };
+  if (!checkAuth_(user, pass)) return { ok: false, message: &#x27;الاسم أو الباسورد غلط.&#x27; };
+  return { ok: true, token: makeToken_(String(user).trim()), message: &#x27;أهلاً بيك.&#x27; };
+}
+
+function saveCreds_(user, pass) {
+  var salt = Utilities.getUuid().replace(/-/g, &#x27;&#x27;).slice(0, 12);
+  var p = props_();
+  p.setProperty(&#x27;MGR_USER&#x27;, user);
+  p.setProperty(&#x27;MGR_SALT&#x27;, salt);
+  p.setProperty(&#x27;MGR_HASH&#x27;, sha256Hex_(salt + &#x27;:&#x27; + pass));
+}
+
+function checkAuth_(user, pass) {
+  var p = props_();
+  var u = String(p.getProperty(&#x27;MGR_USER&#x27;) || &#x27;&#x27;);
+  if (!u) return false;
+  if (String(user == null ? &#x27;&#x27; : user).trim().toLowerCase() !== u.toLowerCase()) return false;
+  var salt = String(p.getProperty(&#x27;MGR_SALT&#x27;) || &#x27;&#x27;);
+  var hash = String(p.getProperty(&#x27;MGR_HASH&#x27;) || &#x27;&#x27;);
+  return sha256Hex_(salt + &#x27;:&#x27; + String(pass == null ? &#x27;&#x27; : pass)) === hash;
+}
+
+function makeToken_(user) {
+  var token = Utilities.getUuid().replace(/-/g, &#x27;&#x27;) + Utilities.getUuid().replace(/-/g, &#x27;&#x27;).slice(0, 8);
+  CacheService.getScriptCache().put(&#x27;t:&#x27; + token, String(user), TOKEN_TTL);
+  return token;
+}
+
+function tokenUser_(token) {
+  if (!token) return &#x27;&#x27;;
+  var u = CacheService.getScriptCache().get(&#x27;t:&#x27; + token);
+  return u || &#x27;&#x27;;
+}
+
+function managerData(token) {
+  if (!tokenUser_(token)) return { ok: false, auth: false, message: &#x27;الجلسة خلصت، سجل دخول تاني.&#x27; };
+  var ss = getSS_();
+  var now = new Date();
+  var todayKey = dateKeyFromDate_(now);
+  var emps = readEmployees_(ss);
+  var list = dayStatus_(emps, readAttendance_(ss), todayKey);
+  list.sort(function (a, b) { return a.name.localeCompare(b.name, &#x27;ar&#x27;); });
+  var all = [];
+  for (var i = 0; i &lt; emps.length; i++) all.push({ code: emps[i].code, name: emps[i].name });
+  all.sort(function (a, b) { return a.name.localeCompare(b.name, &#x27;ar&#x27;); });
+  return {
+    ok: true,
+    today: todayKey,
+    now: hm_(now),
+    employees: list,
+    allEmployees: all,
+    summary: summarize_(list)
+  };
+}
+
+function addEmployee(token, name, code) {
+  if (!tokenUser_(token)) return { ok: false, auth: false, message: &#x27;الجلسة خلصت، سجل دخول تاني.&#x27; };
+  name = String(name == null ? &#x27;&#x27; : name).trim();
+  if (name.length &lt; 2) return { ok: false, message: &#x27;اكتب اسم الموظف.&#x27; };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, message: &#x27;السيرفر مشغول، جرب تاني.&#x27; };
+  try {
+    var ss = getSS_();
+    var emps = readEmployees_(ss);
+    code = String(code == null ? &#x27;&#x27; : code).trim();
+    if (!code) code = nextCode_(emps);
+    for (var i = 0; i &lt; emps.length; i++) {
+      if (String(emps[i].code) === code) return { ok: false, message: &#x27;الكود ده مستخدم لموظف تاني.&#x27; };
+    }
+    ss.getSheetByName(EMP_SHEET).appendRow([code, name, &#x27;نشط&#x27;, dateKeyFromDate_(new Date())]);
+    return { ok: true, code: code, message: &#x27;تمت إضافة &#x27; + name };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function removeEmployee(token, code) {
+  if (!tokenUser_(token)) return { ok: false, auth: false, message: &#x27;الجلسة خلصت، سجل دخول تاني.&#x27; };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, message: &#x27;السيرفر مشغول، جرب تاني.&#x27; };
+  try {
+    var ss = getSS_();
+    var emps = readEmployees_(ss);
+    for (var i = 0; i &lt; emps.length; i++) {
+      if (String(emps[i].code) === String(code)) {
+        ss.getSheetByName(EMP_SHEET).deleteRow(emps[i]._row);
+        return { ok: true, message: &#x27;تم حذف &#x27; + emps[i].name };
+      }
+    }
+    return { ok: false, message: &#x27;الموظف مش موجود.&#x27; };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function changeCredentials(token, currentPass, newUser, newPass) {
+  var user = tokenUser_(token);
+  if (!user) return { ok: false, auth: false, message: &#x27;الجلسة خلصت، سجل دخول تاني.&#x27; };
+  if (!checkAuth_(user, currentPass)) return { ok: false, message: &#x27;الباسورد الحالي غلط.&#x27; };
+  newUser = String(newUser == null ? &#x27;&#x27; : newUser).trim();
+  newPass = String(newPass == null ? &#x27;&#x27; : newPass);
+  if (newUser.length &lt; 3) return { ok: false, message: &#x27;اسم المستخدم لازم 3 حروف على الأقل.&#x27; };
+  if (newPass.length &lt; 6) return { ok: false, message: &#x27;الباسورد الجديد لازم 6 حروف أو أرقام على الأقل.&#x27; };
+  saveCreds_(newUser, newPass);
+  return { ok: true, token: makeToken_(newUser), message: &#x27;تم تغيير بيانات الدخول.&#x27; };
+}
+</pre>
+
+<h2>3) انشر البرنامج</h2>
+<ol>
+  <li>من فوق: <code>Deploy</code> ← <code>New deployment</code></li>
+  <li>اضغط على الترس ← اختار <code>Web app</code></li>
+  <li><code>Execute as</code> = <b>Me</b></li>
+  <li><code>Who has access</code> = <b>Anyone</b></li>
+  <li>اضغط <code>Deploy</code></li>
+  <li>اضغط <code>Authorize access</code> ← اختار حسابك ← لو ظهر تحذير: <code>Advanced</code> ← <code>Go to project (unsafe)</code> ← <code>Allow</code></li>
+  <li>انسخ اللينك اللي بيطلع (بينتهي بـ <code>/exec</code>)</li>
+</ol>
+
+<h2>4) اربط البرنامج</h2>
+<ol>
+  <li>افتح لينك لوحة المدير اللي جالك في الرسالة.</li>
+  <li>الصق لينك الـ <code>/exec</code> اللي نسخته.</li>
+  <li>اختار اسم مستخدم وباسورد بتاعتك إنت، واضغط إنشاء الحساب.</li>
+</ol>
+
+<h2>5) الموظفين</h2>
+<ol>
+  <li>من لوحة المدير ضيف كل موظف (الاسم، والكود اختياري).</li>
+  <li>انسخ «لينك الموظفين» وابعته لهم على واتساب.</li>
+</ol>
+
+<script>
+document.getElementById('copy').addEventListener('click', function(){
+  var txt = document.getElementById('code').textContent;
+  var btn = this;
+  function done(){ btn.textContent = 'اتنسخ ✓'; setTimeout(function(){ btn.textContent = 'نسخ الكود'; }, 2000); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done, fallback);
+  } else { fallback(); }
+  function fallback(){
+    var ta = document.createElement('textarea');
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch(e) { btn.textContent = 'حدد الكود وانسخه بإيدك'; }
+    document.body.removeChild(ta);
+  }
+});
+</script>
+</body>
+</html>
