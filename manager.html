@@ -384,6 +384,21 @@
       tm.textContent = 'حضور ' + (e.inTime || '—') + ' · انصراف ' + (e.outTime || '—');
       right.appendChild(chip);
       right.appendChild(tm);
+      if (e.breakOpen) {
+        var bl = document.createElement('div');
+        bl.className = 'tm';
+        bl.style.marginTop = '2px';
+        bl.style.color = '#c4b5fd';
+        bl.textContent = 'في بريك من ' + e.breakOpen;
+        right.appendChild(bl);
+      } else if (e.breakCount) {
+        var bl2 = document.createElement('div');
+        bl2.className = 'tm';
+        bl2.style.marginTop = '2px';
+        bl2.style.color = '#c4b5fd';
+        bl2.textContent = 'بريك ' + e.breakCount + ' مرة · ' + e.breakMin + ' د';
+        right.appendChild(bl2);
+      }
       row.appendChild(left);
       row.appendChild(right);
       box.appendChild(row);
