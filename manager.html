@@ -27,6 +27,22 @@
   input{width:100%; background:#0c1014; color:var(--txt); border:1px solid var(--line);
     border-radius:13px; padding:13px; font-size:16px; font-family:inherit; outline:none}
   input:focus{border-color:#3b82f6}
+  select{width:100%; background:#0c1014; color:var(--txt); border:1px solid var(--line);
+    border-radius:13px; padding:13px; font-size:16px; font-family:inherit; outline:none;
+    -webkit-appearance:none; appearance:none; background-image:none}
+  select:focus{border-color:#3b82f6}
+  .ghead{display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+    margin:18px 0 0; padding-top:13px; border-top:1px solid var(--line)}
+  .ghead.first{margin-top:10px; padding-top:0; border-top:0}
+  .ghead .gt{font-size:13.5px; font-weight:800; color:#93c5fd}
+  .ghead .gn{font-size:11.5px; color:var(--muted); white-space:nowrap}
+  .gbody .emp:first-child{border-top:0}
+  .sheet{position:fixed; inset:0; background:rgba(6,9,12,.74); display:flex; align-items:flex-end;
+    justify-content:center; z-index:60; padding:12px}
+  .sheetBox{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px;
+    width:100%; max-width:520px; padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+  .sheetBox .inline{margin-top:18px}
+  .sheetBox .inline button{flex:1}
   button{font-family:inherit; border:0; border-radius:13px; font-weight:800; cursor:pointer}
   .primary{width:100%; height:52px; background:#2563eb; color:#fff; font-size:17px; margin-top:16px}
   .ghost{background:#0c1014; color:var(--txt); border:1px solid var(--line); height:42px; padding:0 14px; font-size:14px}
@@ -142,8 +158,17 @@
         <input id="newName" placeholder="اسم الموظف">
         <input id="newCode" placeholder="الكود (اختياري)" inputmode="numeric" style="max-width:130px">
       </div>
+      <label>الدور</label>
+      <select id="newRole"></select>
+      <label>الفرع</label>
+      <select id="newBranch"></select>
+      <input id="newBranchName" class="hidden" placeholder="اسم الفرع الجديد" style="margin-top:8px">
       <button class="primary" id="addBtn" type="button">إضافة</button>
-      <h3 style="margin-top:22px">حذف موظف</h3>
+    </div>
+
+    <div class="card">
+      <h3>الموظفين والقوايم</h3>
+      <p class="muted">تعديل يخليك تحدد دور الموظف وفرعه في أي وقت.</p>
       <div id="allList"></div>
     </div>
 
@@ -164,6 +189,32 @@
       <p class="muted">ابعت اللينك ده للموظفين على واتساب. بيفتحوا منه البرنامج ويثبتوه على موبايلهم.</p>
       <div class="share" id="shareLink">—</div>
       <button class="ghost" id="copyBtn" type="button">نسخ اللينك</button>
+    </div>
+  </div>
+
+  <div class="sheet hidden" id="cfSheet">
+    <div class="sheetBox">
+      <h3 id="cfTitle">تأكيد</h3>
+      <p class="muted" id="cfMsg" style="white-space:pre-line"></p>
+      <div class="inline">
+        <button class="ghost" id="cfCancel" type="button">إلغاء</button>
+        <button class="danger" id="cfOk" type="button" style="height:44px;font-size:15px">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet hidden" id="editSheet">
+    <div class="sheetBox">
+      <h3 id="edTitle">تعديل الموظف</h3>
+      <label>الدور</label>
+      <select id="edRole"></select>
+      <label>الفرع</label>
+      <select id="edBranch"></select>
+      <input id="edBranchName" class="hidden" placeholder="اسم الفرع الجديد" style="margin-top:8px">
+      <div class="inline">
+        <button class="ghost" id="edCancel" type="button">إلغاء</button>
+        <button class="primary" id="edSave" type="button" style="margin-top:0">حفظ</button>
+      </div>
     </div>
   </div>
 
@@ -442,76 +493,35 @@
     $('cVac').textContent = s.vacation || 0;
     $('cAbsent').textContent = s.absent || 0;
 
+    var branches = data.branches || [];
+    lastBranches = branches;
+    fillRoles($('newRole'), $('newRole').value);
+    fillBranches($('newBranch'), branches, $('newBranch').value);
+    syncNewBranch($('newBranch'), $('newBranchName'));
+
     var box = $('empList');
     box.innerHTML = '';
     var list = data.employees || [];
     if (!list.length) {
       box.innerHTML = '<div class="muted">مفيش موظفين متسجلين لسه. ضيفهم من تحت.</div>';
     }
-    list.forEach(function (e) {
-      var row = document.createElement('div');
-      row.className = 'emp';
-      var left = document.createElement('div');
+    renderGroups(list, branches).forEach(function (g, gi) {
+      var head = document.createElement('div');
+      head.className = 'ghead' + (gi === 0 ? ' first' : '');
+      var t = document.createElement('div');
+      t.className = 'gt';
+      t.textContent = g.title;
       var n = document.createElement('div');
-      n.className = 'n';
-      n.textContent = e.name;
-      var c = document.createElement('div');
-      c.className = 'c';
-      c.textContent = 'كود ' + e.code;
-      left.appendChild(n);
-      left.appendChild(c);
-      var right = document.createElement('div');
-      right.style.textAlign = 'left';
-      var chip = document.createElement('div');
-      chip.className = 'chip ' + (e.status || 'absent');
-      chip.textContent = STATUS_TEXT[e.status] || 'لم يحضر';
-      var tm = document.createElement('div');
-      tm.className = 'tm';
-      tm.style.marginTop = '4px';
-      tm.textContent = 'حضور ' + (e.inTime || '—') + ' · انصراف ' + (e.outTime || '—');
-      right.appendChild(chip);
-      right.appendChild(tm);
-      if (e.breakOpen) {
-        var bl = document.createElement('div');
-        bl.className = 'tm';
-        bl.style.marginTop = '2px';
-        bl.style.color = '#c4b5fd';
-        bl.textContent = 'في بريك من ' + e.breakOpen;
-        right.appendChild(bl);
-      } else if (e.breakCount) {
-        var bl2 = document.createElement('div');
-        bl2.className = 'tm';
-        bl2.style.marginTop = '2px';
-        bl2.style.color = '#c4b5fd';
-        bl2.textContent = 'بريك ' + e.breakCount + ' مرة · ' + e.breakMin + ' د';
-        right.appendChild(bl2);
-      }
-      if (e.otOpen) {
-        var ol = document.createElement('div');
-        ol.className = 'tm';
-        ol.style.marginTop = '2px';
-        ol.style.color = '#fcd34d';
-        ol.textContent = 'أوفرتايم شغال من ' + e.otOpen;
-        right.appendChild(ol);
-      } else if (e.otCount) {
-        var ol2 = document.createElement('div');
-        ol2.className = 'tm';
-        ol2.style.marginTop = '2px';
-        ol2.style.color = '#fcd34d';
-        ol2.textContent = 'أوفرتايم ' + e.otMin + ' د';
-        right.appendChild(ol2);
-      }
-      if (e.gone) {
-        var gn = document.createElement('div');
-        gn.className = 'tm';
-        gn.style.marginTop = '2px';
-        gn.style.color = '#94a3b8';
-        gn.textContent = '(اتشال من القايمة)';
-        right.appendChild(gn);
-      }
-      row.appendChild(left);
-      row.appendChild(right);
-      box.appendChild(row);
+      n.className = 'gn';
+      var present = g.items.filter(function (x) { return x.status === 'present'; }).length;
+      n.textContent = g.items.length + ' موظف' + (present ? ' · ' + present + ' حاضر' : '');
+      head.appendChild(t);
+      head.appendChild(n);
+      box.appendChild(head);
+      var body = document.createElement('div');
+      body.className = 'gbody';
+      g.items.forEach(function (e) { body.appendChild(empRow(e, !isPast)); });
+      box.appendChild(body);
     });
 
     var all = $('allList');
@@ -522,28 +532,279 @@
       var row = document.createElement('div');
       row.className = 'emp';
       var left = document.createElement('div');
-      left.innerHTML = '';
       var n = document.createElement('div');
       n.className = 'n';
       n.textContent = e.name;
       var c = document.createElement('div');
       c.className = 'c';
-      c.textContent = 'كود ' + e.code;
+      c.textContent = 'كود ' + e.code + ' · ' + (e.role || ROLE_ORDER[2]) + (e.branch ? ' · ' + e.branch : ' · بدون فرع');
       left.appendChild(n);
       left.appendChild(c);
-      var btn = document.createElement('button');
-      btn.className = 'danger';
-      btn.type = 'button';
-      btn.textContent = 'حذف';
-      btn.addEventListener('click', function () { removeEmp(e); });
+      var btns = document.createElement('div');
+      btns.className = 'inline';
+      var ed = document.createElement('button');
+      ed.className = 'ghost';
+      ed.type = 'button';
+      ed.style.height = '36px';
+      ed.textContent = 'تعديل';
+      ed.addEventListener('click', function () { openEdit(e); });
+      var del = document.createElement('button');
+      del.className = 'danger';
+      del.type = 'button';
+      del.textContent = 'حذف';
+      del.addEventListener('click', function () { removeEmp(e); });
+      btns.appendChild(ed);
+      btns.appendChild(del);
       row.appendChild(left);
-      row.appendChild(btn);
+      row.appendChild(btns);
       all.appendChild(row);
     });
   }
 
+  /* -------------------------------------------------- الأدوار والفروع */
+
+  var ROLE_ORDER = ['مدير الفرع', 'أسيست الفرع', 'سيلز الفرع'];
+  var NEW_BRANCH = '__new__';
+  var lastBranches = [];
+  var editing = null;
+
+  function empRow(e, canReset) {
+    var row = document.createElement('div');
+    row.className = 'emp';
+    var left = document.createElement('div');
+    var n = document.createElement('div');
+    n.className = 'n';
+    n.textContent = e.name;
+    var c = document.createElement('div');
+    c.className = 'c';
+    c.textContent = 'كود ' + e.code;
+    left.appendChild(n);
+    left.appendChild(c);
+    if (canReset && !e.gone && e.inTime && !e.outTime) {
+      var rb = document.createElement('button');
+      rb.className = 'ghost';
+      rb.type = 'button';
+      rb.style.height = '32px';
+      rb.style.fontSize = '12.5px';
+      rb.style.padding = '0 10px';
+      rb.style.marginTop = '7px';
+      rb.textContent = 'إعادة البصمة';
+      rb.addEventListener('click', function () { resetIn(e); });
+      left.appendChild(rb);
+    }
+    var right = document.createElement('div');
+    right.style.textAlign = 'left';
+    var chip = document.createElement('div');
+    chip.className = 'chip ' + (e.status || 'absent');
+    chip.textContent = STATUS_TEXT[e.status] || 'لم يحضر';
+    var tm = document.createElement('div');
+    tm.className = 'tm';
+    tm.style.marginTop = '4px';
+    tm.textContent = 'حضور ' + (e.inTime || '—') + ' · انصراف ' + (e.outTime || '—');
+    right.appendChild(chip);
+    right.appendChild(tm);
+    if (e.breakOpen) {
+      var bl = document.createElement('div');
+      bl.className = 'tm';
+      bl.style.marginTop = '2px';
+      bl.style.color = '#c4b5fd';
+      bl.textContent = 'في بريك من ' + e.breakOpen;
+      right.appendChild(bl);
+    } else if (e.breakCount) {
+      var bl2 = document.createElement('div');
+      bl2.className = 'tm';
+      bl2.style.marginTop = '2px';
+      bl2.style.color = '#c4b5fd';
+      bl2.textContent = 'بريك ' + e.breakCount + ' مرة · ' + e.breakMin + ' د';
+      right.appendChild(bl2);
+    }
+    if (e.otOpen) {
+      var ol = document.createElement('div');
+      ol.className = 'tm';
+      ol.style.marginTop = '2px';
+      ol.style.color = '#fcd34d';
+      ol.textContent = 'أوفرتايم شغال من ' + e.otOpen;
+      right.appendChild(ol);
+    } else if (e.otCount) {
+      var ol2 = document.createElement('div');
+      ol2.className = 'tm';
+      ol2.style.marginTop = '2px';
+      ol2.style.color = '#fcd34d';
+      ol2.textContent = 'أوفرتايم ' + e.otMin + ' د';
+      right.appendChild(ol2);
+    }
+    if (e.resetCount) {
+      var rl = document.createElement('div');
+      rl.className = 'tm';
+      rl.style.marginTop = '2px';
+      rl.style.color = '#fca5a5';
+      rl.textContent = 'اتعادت البصمة ' + (e.resetAt || '') + ' · كانت ' + (e.oldIn || '—');
+      right.appendChild(rl);
+    }
+    if (e.gone) {
+      var gn = document.createElement('div');
+      gn.className = 'tm';
+      gn.style.marginTop = '2px';
+      gn.style.color = '#94a3b8';
+      gn.textContent = '(اتشال من القايمة)';
+      right.appendChild(gn);
+    }
+    row.appendChild(left);
+    row.appendChild(right);
+    return row;
+  }
+
+  var cfResolve = null;
+
+  function askConfirm(title, msg, okText) {
+    $('cfTitle').textContent = title;
+    $('cfMsg').textContent = msg;
+    $('cfOk').textContent = okText || 'تأكيد';
+    show('cfSheet', true);
+    return new Promise(function (resolve) { cfResolve = resolve; });
+  }
+
+  function closeConfirm(v) {
+    show('cfSheet', false);
+    if (cfResolve) { var f = cfResolve; cfResolve = null; f(v); }
+  }
+
+  $('cfOk').addEventListener('click', function () { closeConfirm(true); });
+  $('cfCancel').addEventListener('click', function () { closeConfirm(false); });
+  $('cfSheet').addEventListener('click', function (ev) { if (ev.target === $('cfSheet')) closeConfirm(false); });
+
+  async function resetIn(e) {
+    var ok = await askConfirm('إعادة بصمة الحضور',
+      'تعيد بصمة الحضور لـ ' + e.name + '؟\n\nالحضور المسجل ' + (e.inTime || '—') +
+      ' هيتشال، وهو يبصم تاني من الأول. الوقت القديم هيفضل محفوظ في السجل.\n\nالبريكات والأوفرتايم والانصراف مش هيتلمسوا.',
+      'إعادة البصمة');
+    if (!ok) return;
+    try {
+      var res = await api('managerResetIn', { token: token, code: e.code });
+      if (res && res.ok) {
+        toast(res.message || 'اتعادت البصمة');
+        refresh();
+      } else {
+        toast((res && res.message) || 'مش قادر أعيد البصمة', true);
+      }
+    } catch (err) { toast(errText(err), true); }
+  }
+
+  /** تجميع الموظفين: دور لوحده، ولو فيه أكتر من فرع كل دور بيتقسم على فروعه */
+  function renderGroups(list, branches) {
+    var multi = (branches || []).length > 1;
+    var groups = [];
+    var byKey = {};
+    function add(key, title, order) {
+      if (!byKey[key]) { byKey[key] = { key: key, title: title, order: order, items: [] }; groups.push(byKey[key]); }
+      return byKey[key];
+    }
+    list.forEach(function (e) {
+      var role = e.role || '';
+      if (!role) { add('gone', 'موظفين اتشالوا من القايمة', 9000).items.push(e); return; }
+      var branch = e.branch || '';
+      var ri = ROLE_ORDER.indexOf(role);
+      if (ri < 0) ri = 90;
+      var bi = (branches || []).indexOf(branch);
+      if (bi < 0) bi = branch ? 50 : 60;
+      var key = multi ? (branch + '||' + role) : role;
+      var title = multi ? ((branch || 'بدون فرع') + ' · ' + role) : role;
+      add(key, title, ri * 100 + bi).items.push(e);
+    });
+    groups.sort(function (a, b) { return a.order - b.order; });
+    return groups;
+  }
+
+  function fillRoles(sel, want) {
+    if (!sel) return;
+    want = want || sel.value || ROLE_ORDER[2];
+    sel.innerHTML = '';
+    ROLE_ORDER.forEach(function (r) {
+      var o = document.createElement('option');
+      o.value = r;
+      o.textContent = r;
+      sel.appendChild(o);
+    });
+    sel.value = ROLE_ORDER.indexOf(want) >= 0 ? want : ROLE_ORDER[2];
+  }
+
+  function fillBranches(sel, branches, want) {
+    if (!sel) return;
+    branches = branches || [];
+    want = want || '';
+    sel.innerHTML = '';
+    branches.forEach(function (b) {
+      var o = document.createElement('option');
+      o.value = b;
+      o.textContent = b;
+      sel.appendChild(o);
+    });
+    if (want && want !== NEW_BRANCH && branches.indexOf(want) < 0) {
+      var o2 = document.createElement('option');
+      o2.value = want;
+      o2.textContent = want;
+      sel.appendChild(o2);
+    }
+    var o3 = document.createElement('option');
+    o3.value = NEW_BRANCH;
+    o3.textContent = branches.length ? '＋ فرع جديد' : 'فرع جديد';
+    sel.appendChild(o3);
+    if (want && want !== NEW_BRANCH) sel.value = want;
+    else if (want === NEW_BRANCH) sel.value = NEW_BRANCH;
+    else sel.value = branches.length ? branches[0] : NEW_BRANCH;
+  }
+
+  function syncNewBranch(sel, input) {
+    var isNew = sel && sel.value === NEW_BRANCH;
+    if (input) input.classList.toggle('hidden', !isNew);
+  }
+
+  function branchValue(sel, input) {
+    if (!sel) return '';
+    if (sel.value === NEW_BRANCH) return (input && input.value || '').trim();
+    return sel.value || '';
+  }
+
+  function openEdit(e) {
+    editing = e;
+    $('edTitle').textContent = 'تعديل ' + e.name;
+    fillRoles($('edRole'), e.role || ROLE_ORDER[2]);
+    fillBranches($('edBranch'), lastBranches, e.branch || '');
+    syncNewBranch($('edBranch'), $('edBranchName'));
+    $('edBranchName').value = '';
+    show('editSheet', true);
+  }
+
+  function closeEdit() {
+    editing = null;
+    show('editSheet', false);
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    var role = $('edRole').value;
+    var branch = branchValue($('edBranch'), $('edBranchName'));
+    if (!branch) { toast('اكتب اسم الفرع', true); return; }
+    try {
+      var res = await api('managerSetEmp', { token: token, code: editing.code, role: role, branch: branch });
+      if (res && res.ok) {
+        closeEdit();
+        toast(res.message || 'تم التحديث');
+        refresh();
+      } else {
+        toast((res && res.message) || 'مش قادر أعدل', true);
+      }
+    } catch (err) { toast(errText(err), true); }
+  }
+
+  $('edSave').addEventListener('click', saveEdit);
+  $('edCancel').addEventListener('click', closeEdit);
+  $('editSheet').addEventListener('click', function (ev) { if (ev.target === $('editSheet')) closeEdit(); });
+  $('edBranch').addEventListener('change', function () { syncNewBranch($('edBranch'), $('edBranchName')); });
+  $('newBranch').addEventListener('change', function () { syncNewBranch($('newBranch'), $('newBranchName')); });
+
   async function removeEmp(e) {
-    if (!confirm('تحذف ' + e.name + ' من القائمة؟')) return;
+    if (!(await askConfirm('حذف موظف', 'تحذف ' + e.name + ' من القائمة؟\n\nالسجل القديم بتاعه هيفضل زي ما هو في الأيام اللي فاتت.', 'حذف'))) return;
     try {
       var res = await api('managerRemove', { token: token, code: e.code });
       if (res && res.ok) { toast(res.message || 'تم الحذف'); refresh(); }
@@ -554,12 +815,17 @@
   $('addBtn').addEventListener('click', async function () {
     var name = $('newName').value.trim();
     var code = $('newCode').value.trim();
+    var role = $('newRole').value;
+    var branch = branchValue($('newBranch'), $('newBranchName'));
     if (name.length < 2) { toast('اكتب اسم الموظف', true); return; }
+    if (!role) { toast('اختار الدور', true); return; }
+    if (!branch) { toast('اكتب اسم الفرع', true); return; }
     try {
-      var res = await api('managerAdd', { token: token, name: name, code: code });
+      var res = await api('managerAdd', { token: token, name: name, code: code, role: role, branch: branch });
       if (res && res.ok) {
         $('newName').value = '';
         $('newCode').value = '';
+        $('newBranchName').value = '';
         toast(res.message || 'تمت الإضافة');
         refresh();
       } else {
