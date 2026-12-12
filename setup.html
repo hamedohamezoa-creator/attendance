@@ -2,39 +2,236 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
 <meta name="robots" content="noindex, nofollow">
-<title>تركيب البرنامج — مرة واحدة</title>
+<title>تركيب البرنامج</title>
 <style>
- body{background:#0f1216;color:#e9eef5;font-family:"Segoe UI",Tahoma,Arial,sans-serif;margin:0;padding:18px 16px 60px;max-width:640px;margin:0 auto;line-height:1.75}
- h1{font-size:20px;margin:0 0 14px}
- h2{font-size:16px;margin:22px 0 8px;color:#93c5fd}
- ol{padding-inline-start:20px;margin:0}
- li{margin:8px 0;font-size:15px}
- a{color:#93c5fd}
- code{background:#0c1014;padding:2px 6px;border-radius:6px;font-size:13px;direction:ltr;display:inline-block}
- pre{background:#0c1014;border:1px solid #242c36;border-radius:12px;padding:12px;overflow:auto;max-height:320px;font-size:11px;direction:ltr;text-align:left;line-height:1.4}
- button{background:#2563eb;color:#fff;border:0;border-radius:12px;padding:14px 20px;font-size:16px;font-weight:800;font-family:inherit;width:100%;margin:12px 0}
- .note{background:#171c22;border:1px solid #242c36;border-radius:12px;padding:12px;font-size:14px;color:#93a1b1}
+  :root{--bg:#0f1216;--card:#171c22;--line:#242c36;--txt:#e9eef5;--muted:#93a1b1;--blue:#2563eb;--green:#22c55e}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",Tahoma,Arial,sans-serif;
+    min-height:100vh;padding:16px 16px calc(24px + env(safe-area-inset-bottom));
+    max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px;line-height:1.8}
+  .top{display:flex;align-items:center;justify-content:space-between}
+  .title{font-size:18px;font-weight:800}
+  .count{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
+  h2{font-size:20px;margin:0 0 10px}
+  p{margin:0 0 12px;font-size:16px;color:#dbe3ec}
+  .hint{font-size:14px;color:var(--muted);margin:0}
+  .check{background:#0c1014;border:1px solid var(--line);border-radius:14px;padding:12px;font-size:14.5px;color:#a7f3d0;margin-top:14px}
+  .check b{color:#4ade80}
+  button{font-family:inherit;border:0;border-radius:16px;font-weight:800;cursor:pointer}
+  .primary{width:100%;height:58px;background:var(--blue);color:#fff;font-size:18px;margin-top:6px}
+  .primary.green{background:#16a34a}
+  .secondary{width:100%;height:50px;background:#0c1014;color:var(--txt);border:1px solid var(--line);font-size:15px;margin-top:10px}
+  .nav{display:flex;gap:10px;margin-top:auto;padding-top:10px}
+  .nav button{flex:1;height:48px;font-size:15px;background:#0c1014;color:var(--txt);border:1px solid var(--line)}
+  .nav button:disabled{opacity:.35}
+  .dots{display:flex;gap:6px;justify-content:center;padding:4px 0 10px}
+  .dot{width:8px;height:8px;border-radius:50%;background:#334155}
+  .dot.on{background:#3b82f6}
+  .step{display:none}
+  .step.on{display:block}
+  input{width:100%;background:#0c1014;color:var(--txt);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:16px;direction:ltr;text-align:left;font-family:inherit;outline:none}
+  input:focus{border-color:#3b82f6}
+  .codebox{background:#0c1014;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:11px;direction:ltr;text-align:left;max-height:110px;overflow:auto;margin-top:12px;color:#7f8ea3;line-height:1.4}
+  .toast{position:fixed;inset-inline:14px;bottom:calc(20px + env(safe-area-inset-bottom));background:#1f2937;border:1px solid var(--line);padding:14px 16px;border-radius:14px;font-size:15px;font-weight:700;text-align:center;opacity:0;transform:translateY(10px);transition:.18s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .link{background:#0c1014;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;color:#93c5fd;word-break:break-all;direction:ltr;text-align:left;margin:8px 0 14px}
+  .kbd{background:#0c1014;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:14px;direction:ltr;display:inline-block}
+  .muted{color:var(--muted);font-size:14px}
 </style>
 </head>
 <body>
-<h1>تركيب البرنامج (مرة واحدة بس)</h1>
-<div class="note">الخطوات دي بتتعمل مرة واحدة على حسابك إنت. بعدها البرنامج بيشتغل لوحده.</div>
+  <div class="top">
+    <div class="title">تركيب البرنامج</div>
+    <div class="count" id="count">خطوة 1 من 7</div>
+  </div>
+  <div class="dots" id="dots"></div>
 
-<h2>1) افتح محرر الأكواد</h2>
-<ol>
-  <li>افتح <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com/home/projects/create</a></li>
-  <li>لو طلب تسجيل دخول، سجل بحسابك.</li>
-</ol>
+  <!-- 1 -->
+  <div class="card step on" data-step="1">
+    <h2>هنفتح جوجل</h2>
+    <p>البرنامج محتاج مكان يخزن فيه بيانات الموظفين. المكان ده جوه حسابك إنت على جوجل.</p>
+    <p class="muted">لو جوجل طلب تسجيل دخول، سجل بحسابك: <span class="kbd">hamedohamezoa@gmail.com</span></p>
+    <button class="primary" id="openEditor" type="button">افتح محرر الأكواد</button>
+    <div class="check">لو شوفت شاشة فيها <b>كود مكتوب</b> في نص الشاشة، يبقى تمام. اضغط «التالي».</div>
+  </div>
 
-<h2>2) الصق الكود</h2>
-<ol>
-  <li>امسح الكود اللي موجود في المحرر كله.</li>
-  <li>اضغط الزرار اللي تحت (نسخ الكود)، وبعدين الصق في المحرر.</li>
-</ol>
-<button id="copy" type="button">نسخ الكود</button>
-<pre id="code">/**
+  <!-- 2 -->
+  <div class="card step" data-step="2">
+    <h2>امسح الكود اللي موجود</h2>
+    <p>جوه المحرر هتلاقي كود مكتوب (سطر فيه <span class="kbd">function myFunction()</span>).</p>
+    <p>دوس جوه الكود، وبعدين من الكيبورد اختار <b>تحديد الكل</b> وامسحه.</p>
+    <div class="check">لازم المحرر يبقى <b>فاضي</b> قبل الخطوة الجاية.</div>
+  </div>
+
+  <!-- 3 -->
+  <div class="card step" data-step="3">
+    <h2>انسخ كود البرنامج</h2>
+    <p>دوس الزرار ده. هينسخ الكود كله لوحده. متغيرش فيه حاجة.</p>
+    <button class="primary green" id="copyCode" type="button">انسخ الكود</button>
+    <div class="codebox" id="codePreview">…</div>
+    <div class="check">هيظهر على الزرار <b>«اتنسخ ✓»</b>.</div>
+  </div>
+
+  <!-- 4 -->
+  <div class="card step" data-step="4">
+    <h2>الصق الكود في المحرر</h2>
+    <p>ارجع لتاب جوجل اللي فتحته.</p>
+    <p>دوس <b>مطولة</b> جوه المحرر الفاضي، واختار <b>«لصق» / Paste</b>.</p>
+    <div class="check">هتلاقي كود طويل اتملى في المحرر. لو مظهرش، دوس مطولة تاني واختار لصق.</div>
+  </div>
+
+  <!-- 5 -->
+  <div class="card step" data-step="5">
+    <h2>انشر البرنامج</h2>
+    <p>من فوق على اليمين دوس <span class="kbd">Deploy</span> ← <span class="kbd">New deployment</span>.</p>
+    <p>دوس على <b>الترس</b> اللي جانب «Select type» واختار <span class="kbd">Web app</span>.</p>
+    <p>خلي بالك من حاجتين:</p>
+    <p><span class="kbd">Execute as</span> = <b>Me</b><br><span class="kbd">Who has access</span> = <b>Anyone</b></p>
+    <p>وبعدين دوس <span class="kbd">Deploy</span>.</p>
+    <div class="check">هيظهرلك زرار <b>Authorize access</b>.</div>
+  </div>
+
+  <!-- 6 -->
+  <div class="card step" data-step="6">
+    <h2>وافق على الصلاحيات</h2>
+    <p>دوس <span class="kbd">Authorize access</span> ← اختار حسابك.</p>
+    <p>لو ظهر تحذير <b>Google hasn't verified this app</b>: دوس <span class="kbd">Advanced</span> ← <span class="kbd">Go to project (unsafe)</span> ← <span class="kbd">Allow</span>.</p>
+    <p class="muted">التحذير ده عادي: البرنامج بتاعك إنت، ومحدش راجعه غيرك.</p>
+    <div class="check">هترجع تاني لصفحة فيها <b>Web app</b> ولينك تحت.</div>
+  </div>
+
+  <!-- 7 -->
+  <div class="card step" data-step="7">
+    <h2>انسخ اللينك</h2>
+    <p>هتلاقي لينك تحت زرار Deploy، بينتهي بـ <span class="kbd">/exec</span>. دوس <b>Copy</b> وحطه هنا:</p>
+    <input id="execUrl" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="none">
+    <button class="primary" id="saveUrl" type="button">حفظ وخلص</button>
+    <div class="check">هيظهرلك لينك لوحة المدير ولينك الموظفين.</div>
+  </div>
+
+  <!-- done -->
+  <div class="card step" id="done" data-step="8">
+    <h2>خلصنا</h2>
+    <p>البرنامج بقى شغال. دي لينكاتك:</p>
+    <p class="muted">لوحة المدير (بتاعتك إنت - محتاجة باسورد):</p>
+    <div class="link" id="mgrLink">—</div>
+    <p class="muted">لينك الموظفين (ابعته لهم على واتساب):</p>
+    <div class="link" id="empLink">—</div>
+    <button class="primary" id="openManager" type="button">افتح لوحة المدير</button>
+    <button class="secondary" id="copyEmp" type="button">انسخ لينك الموظفين</button>
+    <p class="muted" style="margin-top:14px">أول مرة هتدخل لوحة المدير، هتعمل اسم مستخدم وباسورد بتاعتك إنت، وبعدها تضيف الموظفين.</p>
+  </div>
+
+  <div class="nav">
+    <button id="prev" type="button">السابق</button>
+    <button id="next" type="button">التالي</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var CODE = document.getElementById('codePreview').getAttribute('data-code') || '';
+  var current = 1;
+  var TOTAL = 7;
+  var API = '';
+
+  function $(id) { return document.getElementById(id); }
+  var tTimer = null;
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(tTimer);
+    tTimer = setTimeout(function () { t.classList.remove('show'); }, 2500);
+  }
+
+  // نسخ الكود من الـ pre المخفي
+  var pre = document.getElementById('fullCode');
+  if (pre) CODE = pre.textContent;
+
+  $('codePreview').textContent = CODE.slice(0, 400) + ' …';
+
+  function render() {
+    var steps = document.querySelectorAll('.step');
+    for (var i = 0; i < steps.length; i++) {
+      steps[i].classList.toggle('on', String(steps[i].getAttribute('data-step')) === String(current));
+    }
+    $('count').textContent = current <= TOTAL ? ('خطوة ' + current + ' من ' + TOTAL) : 'تم';
+    $('prev').disabled = current <= 1;
+    $('next').disabled = current >= TOTAL;
+    $('next').style.visibility = current >= TOTAL ? 'hidden' : 'visible';
+    var dots = $('dots');
+    dots.innerHTML = '';
+    for (var j = 1; j <= TOTAL; j++) {
+      var d = document.createElement('div');
+      d.className = 'dot' + (j <= current ? ' on' : '');
+      dots.appendChild(d);
+    }
+    window.scrollTo(0, 0);
+  }
+
+  $('prev').addEventListener('click', function () { if (current > 1) { current--; render(); } });
+  $('next').addEventListener('click', function () { if (current < TOTAL) { current++; render(); } });
+
+  $('openEditor').addEventListener('click', function () {
+    window.open('https://script.google.com/home/projects/create', '_blank');
+    toast('افتح التاب الجديد');
+  });
+
+  $('copyCode').addEventListener('click', function () {
+    var btn = this;
+    function done() { btn.textContent = 'اتنسخ ✓'; setTimeout(function () { btn.textContent = 'انسخ الكود'; }, 2500); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(CODE).then(done, fallback);
+    } else { fallback(); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = CODE;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { toast('حدد الكود وانسخه بإيدك'); }
+      document.body.removeChild(ta);
+    }
+  });
+
+  $('saveUrl').addEventListener('click', function () {
+    var v = $('execUrl').value.trim();
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_\-]+\/exec/.test(v)) {
+      toast('اللينك لازم يبدأ بـ https://script.google.com/macros/s/ وينتهي بـ /exec');
+      return;
+    }
+    API = v;
+    try { localStorage.setItem('att_api', API); } catch (e) {}
+    var base = location.origin + location.pathname.replace(/[^/]*$/, '');
+    var mgr = base + 'manager.html';
+    $('mgrLink').textContent = mgr;
+    $('empLink').textContent = base + 'index.html#api=' + encodeURIComponent(API);
+    current = 8;
+    render();
+  });
+
+  $('openManager').addEventListener('click', function () {
+    location.href = 'manager.html';
+  });
+
+  $('copyEmp').addEventListener('click', function () {
+    var txt = $('empLink').textContent;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { toast('اتنسخ'); });
+    } else { toast('انسخه بإيدك'); }
+  });
+
+  render();
+})();
+</script>
+<pre id="fullCode" style="display:none">/**
  * حضور وانصراف — السيرفر (Google Apps Script)
  * ملف واحد: الصقه في محرر Apps Script وبس.
  * البيانات بتتخزن في جوجل شيت خاص بحسابك، والموقع بيقرا ويكتب عن طريقه.
@@ -555,46 +752,5 @@ function changeCredentials(token, currentPass, newUser, newPass) {
   return { ok: true, token: makeToken_(newUser), message: &#x27;تم تغيير بيانات الدخول.&#x27; };
 }
 </pre>
-
-<h2>3) انشر البرنامج</h2>
-<ol>
-  <li>من فوق: <code>Deploy</code> ← <code>New deployment</code></li>
-  <li>اضغط على الترس ← اختار <code>Web app</code></li>
-  <li><code>Execute as</code> = <b>Me</b></li>
-  <li><code>Who has access</code> = <b>Anyone</b></li>
-  <li>اضغط <code>Deploy</code></li>
-  <li>اضغط <code>Authorize access</code> ← اختار حسابك ← لو ظهر تحذير: <code>Advanced</code> ← <code>Go to project (unsafe)</code> ← <code>Allow</code></li>
-  <li>انسخ اللينك اللي بيطلع (بينتهي بـ <code>/exec</code>)</li>
-</ol>
-
-<h2>4) اربط البرنامج</h2>
-<ol>
-  <li>افتح لينك لوحة المدير اللي جالك في الرسالة.</li>
-  <li>الصق لينك الـ <code>/exec</code> اللي نسخته.</li>
-  <li>اختار اسم مستخدم وباسورد بتاعتك إنت، واضغط إنشاء الحساب.</li>
-</ol>
-
-<h2>5) الموظفين</h2>
-<ol>
-  <li>من لوحة المدير ضيف كل موظف (الاسم، والكود اختياري).</li>
-  <li>انسخ «لينك الموظفين» وابعته لهم على واتساب.</li>
-</ol>
-
-<script>
-document.getElementById('copy').addEventListener('click', function(){
-  var txt = document.getElementById('code').textContent;
-  var btn = this;
-  function done(){ btn.textContent = 'اتنسخ ✓'; setTimeout(function(){ btn.textContent = 'نسخ الكود'; }, 2000); }
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(txt).then(done, fallback);
-  } else { fallback(); }
-  function fallback(){
-    var ta = document.createElement('textarea');
-    ta.value = txt; document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); done(); } catch(e) { btn.textContent = 'حدد الكود وانسخه بإيدك'; }
-    document.body.removeChild(ta);
-  }
-});
-</script>
 </body>
 </html>
