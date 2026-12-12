@@ -1,11 +1,12 @@
 /* Service worker: بيخلي البرنامج يفتح بسرعة ومن غير شريط المتصفح
    الملفات الأساسية (الصفحات والإعدادات) بتتجاب من النت الأول
    عشان أي تحديث يوصله على طول، والكاش بيبقى احتياطي لو النت قطع. */
-var CACHE = 'attendance-v3';
+var CACHE = 'attendance-v4';
 var SHELL = [
   './',
   './index.html',
   './manager.html',
+  './three.min.js',
   './config.js',
   './manifest.json',
   './icon-192.png',
