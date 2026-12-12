@@ -54,6 +54,13 @@
   .btn.in{background:linear-gradient(180deg,var(--green),var(--green-d))}
   .btn.out{background:linear-gradient(180deg,var(--orange),var(--orange-d))}
   .btn.vac{background:linear-gradient(180deg,#475569,#334155)}
+  .group{display:flex; flex-direction:column; gap:10px; border:1px solid var(--line); border-radius:20px; padding:12px}
+  .group.grp-break{border-color:#5b21b6; background:rgba(109,40,217,.10)}
+  .gtitle{font-size:12px; font-weight:800; color:var(--muted); letter-spacing:.6px; text-transform:uppercase; padding-inline-start:4px}
+  .group.grp-break .gtitle{color:#c4b5fd}
+  .btn.brk-out{background:linear-gradient(180deg,#8b5cf6,#7c3aed)}
+  .btn.brk-in{background:linear-gradient(180deg,#0ea5e9,#0284c7)}
+  .brkline{margin-top:8px;font-size:13.5px;color:#c4b5fd;min-height:18px}
   .ghost{background:#0c1014; color:var(--txt); border:1px solid var(--line); height:48px; font-size:15px; padding:0 16px}
   .linkbtn{background:none; border:0; color:var(--muted); font-size:13px; text-decoration:underline; padding:8px 0 0; font-weight:600}
   .toast{
@@ -106,12 +113,21 @@
       <div>حضور <b id="inTime">—</b></div>
       <div>انصراف <b id="outTime">—</b></div>
     </div>
+    <div class="brkline" id="brkLine"></div>
   </div>
 
   <div class="actions hidden" id="actions">
-    <button class="btn in" id="btnIn" type="button">حضور</button>
-    <button class="btn out" id="btnOut" type="button">انصراف</button>
-    <button class="btn vac" id="btnVac" type="button">dayoff</button>
+    <div class="group">
+      <div class="gtitle">اليوم</div>
+      <button class="btn in" id="btnIn" type="button">check in</button>
+      <button class="btn out" id="btnOut" type="button">check out</button>
+      <button class="btn vac" id="btnVac" type="button">dayoff</button>
+    </div>
+    <div class="group grp-break">
+      <div class="gtitle">break</div>
+      <button class="btn brk-out" id="btnBreak" type="button">check out</button>
+      <button class="btn brk-in" id="btnBack" type="button">check in</button>
+    </div>
     <button class="ghost" id="btnSwitch" type="button">تغيير الاسم</button>
   </div>
 
@@ -206,11 +222,19 @@
     $('inTime').textContent = day.inTime || '—';
     $('outTime').textContent = day.outTime || '—';
 
+    var bl = $('brkLine');
+    if (day.breakOpen) bl.textContent = 'إنت في بريك من الساعة ' + day.breakOpen;
+    else if (day.breakCount) bl.textContent = 'بريك ' + day.breakCount + ' مرة · ' + day.breakMin + ' دقيقة';
+    else bl.textContent = '';
+
     var st = day.status;
     var btnIn = $('btnIn'), btnOut = $('btnOut'), btnVac = $('btnVac');
+    var btnBreak = $('btnBreak'), btnBack = $('btnBack');
     btnIn.disabled = state.busy || st === 'present' || st === 'out' || st === 'vacation';
     btnOut.disabled = state.busy || st !== 'present';
     btnVac.disabled = state.busy || st === 'present' || st === 'out' || st === 'vacation';
+    btnBreak.disabled = state.busy || st !== 'present' || !!day.breakOpen;
+    btnBack.disabled = state.busy || !day.breakOpen;
   }
 
   function setBusy(b) { state.busy = b; render(); }
@@ -337,6 +361,8 @@
   }
 
   $('btnIn').addEventListener('click', function () { act('in'); });
+  $('btnBreak').addEventListener('click', function () { act('break_out'); });
+  $('btnBack').addEventListener('click', function () { act('break_in'); });
   $('btnOut').addEventListener('click', function () { act('out'); });
   $('btnVac').addEventListener('click', function () { act('vacation'); });
 
