@@ -71,6 +71,11 @@
 
   <div class="card hidden" id="loading"><div class="spin"></div></div>
 
+  <div class="card hidden" id="retryCard">
+    <div class="muted" id="retryMsg">مش قادر أوصل للسيرفر.</div>
+    <button class="primary" id="retryBtn" type="button">جرب تاني</button>
+  </div>
+
   <div class="card hidden" id="setupCard">
     <h2>أول مرة: اعمل حساب المدير</h2>
     <p class="muted">الاسم والباسورد دول بتاعتك إنت، ومحدش يشوفهم. تقدر تغيرهم في أي وقت من تحت.</p>
@@ -180,25 +185,73 @@
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, 3200);
   }
 
-  function api(action, data) {
+  function apiUrl(action, data, extra) {
+    return API + (API.indexOf('?') >= 0 ? '&' : '?') +
+      'action=' + encodeURIComponent(action) +
+      '&data=' + encodeURIComponent(JSON.stringify(data || {})) +
+      '&_=' + Date.now() + (extra || '');
+  }
+
+  function errOf(kind, msg) { var e = new Error(msg || kind); e.kind = kind; return e; }
+
+  function errText(e) {
+    if (!e) return 'حصل خطأ';
+    if (e.kind === 'timeout') return 'النت بطيء، جرب تاني';
+    if (e.kind === 'http') return 'السيرفر رد بخطأ، جرب تاني';
+    if (e.kind === 'net') return 'مش قادر أوصل للسيرفر، اتأكد من النت وجرب تاني';
+    return 'مش قادر أوصل للسيرفر، جرب تاني';
+  }
+
+  function apiFetch(action, data) {
+    return fetch(apiUrl(action, data), { method: 'GET', cache: 'no-store', credentials: 'omit' })
+      .then(function (r) {
+        if (!r.ok) throw errOf('http', 'HTTP ' + r.status);
+        return r.text();
+      })
+      .then(function (t) {
+        try { return JSON.parse(t); } catch (e) { throw errOf('parse', 'رد غير مفهوم'); }
+      });
+  }
+
+  function apiJsonp(action, data) {
     return new Promise(function (resolve, reject) {
-      if (!API) { reject(new Error('noconfig')); return; }
       var name = 'cb' + Math.random().toString(36).slice(2);
       var script = document.createElement('script');
-      var timer = setTimeout(function () { cleanup(); reject(new Error('timeout')); }, 25000);
+      var timer = setTimeout(function () { cleanup(); reject(errOf('timeout', 'انتهى الوقت')); }, 20000);
       function cleanup() {
         clearTimeout(timer);
         try { delete window[name]; } catch (e) { window[name] = undefined; }
         if (script.parentNode) script.parentNode.removeChild(script);
       }
       window[name] = function (res) { cleanup(); resolve(res); };
-      script.onerror = function () { cleanup(); reject(new Error('net')); };
-      script.src = API + (API.indexOf('?') >= 0 ? '&' : '?') +
-        'action=' + encodeURIComponent(action) +
-        '&callback=' + name +
-        '&data=' + encodeURIComponent(JSON.stringify(data || {})) +
-        '&_=' + Date.now();
+      script.onerror = function () { cleanup(); reject(errOf('net', 'script load failed')); };
+      script.src = apiUrl(action, data, '&callback=' + name);
       document.body.appendChild(script);
+    });
+  }
+
+  function apiOnce(action, data) {
+    if (!API) return Promise.reject(errOf('noconfig', 'no api'));
+    return apiFetch(action, data).catch(function () {
+      return apiJsonp(action, data);
+    });
+  }
+
+  function api(action, data) {
+    return apiOnce(action, data).catch(function (e1) {
+      return new Promise(function (res) { setTimeout(res, 900); })
+        .then(function () { return apiOnce(action, data); })
+        .catch(function () { throw e1; });
+    });
+  }
+
+  function loadConfigBusted() {
+    return new Promise(function (resolve) {
+      var s = document.createElement('script');
+      s.src = 'config.js?v=' + Date.now();
+      s.onload = function () { resolve((window.APP_CONFIG && window.APP_CONFIG.API_URL) || ''); };
+      s.onerror = function () { resolve(''); };
+      document.head.appendChild(s);
     });
   }
 
@@ -207,6 +260,11 @@
   /* ------------------------------------------------------------ الدخول */
 
   async function boot() {
+    show('retryCard', false);
+    if (!API) { API = await loadConfigBusted(); }
+    if (!API) {
+      try { API = localStorage.getItem('att_api') || ''; } catch (e) { API = ''; }
+    }
     if (!API) {
       show('loading', false);
       show('setupCard', true);
@@ -219,8 +277,10 @@
       st = await api('managerStatus');
     } catch (e) {
       show('loading', false);
-      toast('مش قادر أوصل للسيرفر', true);
-      show('loginCard', true);
+      show('loginCard', false);
+      show('setupCard', false);
+      show('retryCard', true);
+      toast(errText(e), true);
       return;
     }
     show('loading', false);
@@ -258,6 +318,12 @@
     startPoll();
   }
 
+  $('retryBtn').addEventListener('click', function () {
+    show('retryCard', false);
+    show('loading', true);
+    boot();
+  });
+
   $('setupBtn').addEventListener('click', async function () {
     var u = $('su').value.trim(), p = $('sp').value, p2 = $('sp2').value;
     if (!API) {
@@ -276,7 +342,7 @@
       onAuthed(res.token);
       toast('تم إنشاء حساب المدير');
     } catch (e) {
-      toast('مش قادر أوصل للسيرفر', true);
+      toast(errText(e), true);
     }
   });
 
@@ -289,7 +355,7 @@
       $('lp').value = '';
       onAuthed(res.token);
     } catch (e) {
-      toast('مش قادر أوصل للسيرفر', true);
+      toast(errText(e), true);
     }
   });
 
@@ -318,7 +384,7 @@
     try {
       res = await api('managerData', { token: token });
     } catch (e) {
-      toast('مش قادر أجيب البيانات', true);
+      toast(errText(e), true);
       return false;
     }
     if (!res || !res.ok) {
@@ -438,7 +504,7 @@
       var res = await api('managerRemove', { token: token, code: e.code });
       if (res && res.ok) { toast(res.message || 'تم الحذف'); refresh(); }
       else toast((res && res.message) || 'مش قادر أحذف', true);
-    } catch (err) { toast('مش قادر أوصل للسيرفر', true); }
+    } catch (err) { toast(errText(err), true); }
   }
 
   $('addBtn').addEventListener('click', async function () {
@@ -455,7 +521,7 @@
       } else {
         toast((res && res.message) || 'مش قادر أضيف', true);
       }
-    } catch (err) { toast('مش قادر أوصل للسيرفر', true); }
+    } catch (err) { toast(errText(err), true); }
   });
 
   $('saveCredsBtn').addEventListener('click', async function () {
@@ -474,7 +540,7 @@
       } else {
         toast((res && res.message) || 'مش قادر أغير', true);
       }
-    } catch (e) { toast('مش قادر أوصل للسيرفر', true); }
+    } catch (e) { toast(errText(e), true); }
   });
 
   $('refreshBtn').addEventListener('click', function () { refresh(); });
