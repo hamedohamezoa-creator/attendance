@@ -247,7 +247,7 @@ var STATUS = { PRESENT: &#x27;present&#x27;, OUT: &#x27;out&#x27;, VACATION: &#x
 var STATUS_AR = {
   present: &#x27;حاضر&#x27;,
   out: &#x27;انصرف&#x27;,
-  vacation: &#x27;إجازة&#x27;,
+  vacation: &#x27;dayoff&#x27;,
   absent: &#x27;لم يحضر&#x27;
 };
 
@@ -261,6 +261,20 @@ function hm_(d) {
 
 function dateKeyFromDate_(d) {
   return d.getFullYear() + &#x27;-&#x27; + pad2_(d.getMonth() + 1) + &#x27;-&#x27; + pad2_(d.getDate());
+}
+
+/** فرق الدقايق بين وقتين &quot;HH:MM&quot; */
+function minutesBetween_(a, b) {
+  if (!a || !b) return 0;
+  var pa = String(a).split(&#x27;:&#x27;);
+  var pb = String(b).split(&#x27;:&#x27;);
+  if (pa.length &lt; 2 || pb.length &lt; 2) return 0;
+  var m1 = parseInt(pa[0], 10) * 60 + parseInt(pa[1], 10);
+  var m2 = parseInt(pb[0], 10) * 60 + parseInt(pb[1], 10);
+  if (isNaN(m1) || isNaN(m2)) return 0;
+  var d = m2 - m1;
+  if (d &lt; 0) d += 24 * 60;
+  return d;
 }
 
 function findEmployee_(employees, code) {
@@ -279,29 +293,72 @@ function findRow_(rows, todayKey, code) {
   return null;
 }
 
+/** بريكات موظف في يوم */
+function breaksFor_(breaks, todayKey, code) {
+  var out = [];
+  if (!breaks) return out;
+  code = String(code == null ? &#x27;&#x27; : code).trim();
+  for (var i = 0; i &lt; breaks.length; i++) {
+    if (breaks[i].date === todayKey &amp;&amp; String(breaks[i].code) === code) out.push(breaks[i]);
+  }
+  return out;
+}
+
+/** البريك المفتوح (اللي لسه مرجعش منه) */
+function openBreak_(breaks, todayKey, code) {
+  var list = breaksFor_(breaks, todayKey, code);
+  for (var i = 0; i &lt; list.length; i++) {
+    if (list[i].start &amp;&amp; !list[i].end) return list[i];
+  }
+  return null;
+}
+
+/** ملخص بريكات اليوم: العدد، مجموع الدقايق، والبريك المفتوح لو فيه */
+function breakSummary_(breaks, todayKey, code, nowHm) {
+  var list = breaksFor_(breaks, todayKey, code);
+  var total = 0;
+  var openStart = &#x27;&#x27;;
+  for (var i = 0; i &lt; list.length; i++) {
+    var b = list[i];
+    if (b.start &amp;&amp; b.end) {
+      total += minutesBetween_(b.start, b.end);
+    } else if (b.start &amp;&amp; !b.end) {
+      openStart = b.start;
+      if (nowHm) total += minutesBetween_(b.start, nowHm);
+    }
+  }
+  return { count: list.length, totalMin: total, openStart: openStart };
+}
+
 /** حالة كل الموظفين النشطين في يوم معين */
-function dayStatus_(employees, rows, todayKey) {
+function dayStatus_(employees, rows, todayKey, breaks, nowHm) {
   var out = [];
   for (var i = 0; i &lt; employees.length; i++) {
     var e = employees[i];
     if (e.active === false) continue;
     var row = findRow_(rows, todayKey, e.code);
+    var b = breakSummary_(breaks, todayKey, e.code, nowHm || &#x27;&#x27;);
     out.push({
       code: String(e.code),
       name: e.name,
       status: row ? row.status : STATUS.ABSENT,
       inTime: row ? row.in : &#x27;&#x27;,
-      outTime: row ? row.out : &#x27;&#x27;
+      outTime: row ? row.out : &#x27;&#x27;,
+      breakCount: b.count,
+      breakMin: b.totalMin,
+      breakOpen: b.openStart
     });
   }
   return out;
 }
 
 /**
- * تسجيل حركة (حضور / انصراف / إجازة).
- * بترجع { ok, message, row } — وبتضيف صف جديد في rows لو مفيش صف لليوم.
+ * تسجيل حركة (حضور / انصراف / إجازة / بريك / رجوع من البريك).
+ * بترجع { ok, message, row, breaks } — breaks فيها الصفوف اللي اتغيرت
+ * (صف جديد أو صف موجود بيتعدل).
  */
-function applyAction_(rows, employees, code, action, todayKey, nowHm) {
+function applyAction_(rows, employees, code, action, todayKey, nowHm, breaks) {
+  breaks = breaks || [];
   var emp = findEmployee_(employees, code);
   if (!emp) return { ok: false, message: &#x27;الموظف مش موجود في القائمة. كلم مدير المنطقة.&#x27; };
 
@@ -328,9 +385,16 @@ function applyAction_(rows, employees, code, action, todayKey, nowHm) {
   if (action === &#x27;out&#x27;) {
     if (!row || !row.in) return { ok: false, message: &#x27;لازم تسجل حضور الأول.&#x27; };
     if (row.out) return { ok: true, message: &#x27;إنت مسجل انصراف الساعة &#x27; + row.out + &#x27; خلاص.&#x27;, row: row };
+    // لو فيه بريك مفتوح، نقفله وقت الانصراف
+    var openAtOut = openBreak_(breaks, todayKey, emp.code);
+    var touched = [];
+    if (openAtOut) {
+      openAtOut.end = nowHm;
+      touched.push(openAtOut);
+    }
     row.out = nowHm;
     row.status = STATUS.OUT;
-    return { ok: true, message: &#x27;تم تسجيل الانصراف الساعة &#x27; + nowHm, row: row };
+    return { ok: true, message: &#x27;تم تسجيل الانصراف الساعة &#x27; + nowHm, row: row, breaks: touched };
   }
 
   if (action === &#x27;vacation&#x27;) {
@@ -350,16 +414,34 @@ function applyAction_(rows, employees, code, action, todayKey, nowHm) {
     return { ok: true, message: &#x27;تم تسجيل إجازة النهاردة&#x27;, row: row };
   }
 
+  if (action === &#x27;break_out&#x27;) {
+    if (!row || !row.in) return { ok: false, message: &#x27;لازم تسجل حضور الأول.&#x27; };
+    if (row.status === STATUS.OUT || row.out) return { ok: false, message: &#x27;إنت مسجل انصراف خلاص.&#x27; };
+    var already = openBreak_(breaks, todayKey, emp.code);
+    if (already) return { ok: true, message: &#x27;إنت في بريك من الساعة &#x27; + already.start, breaks: [] };
+    var nb = { date: todayKey, code: String(emp.code), name: emp.name, start: nowHm, end: &#x27;&#x27; };
+    breaks.push(nb);
+    return { ok: true, message: &#x27;تم تسجيل البريك الساعة &#x27; + nowHm, breaks: [nb] };
+  }
+
+  if (action === &#x27;break_in&#x27;) {
+    var openB = openBreak_(breaks, todayKey, emp.code);
+    if (!openB) return { ok: false, message: &#x27;إنت مش في بريك.&#x27; };
+    openB.end = nowHm;
+    return { ok: true, message: &#x27;رجعت الساعة &#x27; + nowHm, breaks: [openB] };
+  }
+
   return { ok: false, message: &#x27;طلب غير معروف.&#x27; };
 }
 
 /** ملخص الأعداد لصفحة المدير */
 function summarize_(list) {
-  var s = { present: 0, out: 0, vacation: 0, absent: 0, total: list.length };
+  var s = { present: 0, out: 0, vacation: 0, absent: 0, total: list.length, onBreak: 0 };
   for (var i = 0; i &lt; list.length; i++) {
     var k = list[i].status;
     if (s[k] === undefined) k = &#x27;absent&#x27;;
     s[k]++;
+    if (list[i].breakOpen) s.onBreak++;
   }
   return s;
 }
@@ -383,6 +465,7 @@ function nextCode_(employees) {
 var SPREADSHEET_PROP = &#x27;SPREADSHEET_ID&#x27;;
 var EMP_SHEET = &#x27;الموظفين&#x27;;
 var ATT_SHEET = &#x27;الحضور&#x27;;
+var BRK_SHEET = &#x27;البريكات&#x27;;
 var TOKEN_TTL = 21600; // 6 ساعات
 
 /* ---------------------------------------------------------------- الراوتر */
@@ -442,6 +525,8 @@ function dispatch_(action, data) {
     case &#x27;employeeList&#x27;: return getEmployeeList();
     case &#x27;myDay&#x27;: return getMyDay(data.code);
     case &#x27;mark&#x27;: return markAttendance(data.code, data.act);
+    case &#x27;breakOut&#x27;: return markAttendance(data.code, &#x27;break_out&#x27;);
+    case &#x27;breakIn&#x27;: return markAttendance(data.code, &#x27;break_in&#x27;);
     case &#x27;managerStatus&#x27;: return managerStatus();
     case &#x27;managerSetup&#x27;: return managerSetup(data.user, data.pass);
     case &#x27;managerLogin&#x27;: return managerLogin(data.user, data.pass);
@@ -489,6 +574,14 @@ function setupSheets_(ss) {
   }
   att.getRange(&#x27;A:A&#x27;).setNumberFormat(&#x27;@&#x27;);
   att.getRange(&#x27;E:F&#x27;).setNumberFormat(&#x27;@&#x27;);
+  var brk = ss.getSheetByName(BRK_SHEET);
+  if (!brk) {
+    brk = ss.insertSheet(BRK_SHEET);
+    brk.getRange(1, 1, 1, 5).setValues([[&#x27;التاريخ&#x27;, &#x27;الكود&#x27;, &#x27;الاسم&#x27;, &#x27;بداية البريك&#x27;, &#x27;نهاية البريك&#x27;]]);
+    brk.setFrozenRows(1);
+  }
+  brk.getRange(&#x27;A:A&#x27;).setNumberFormat(&#x27;@&#x27;);
+  brk.getRange(&#x27;D:E&#x27;).setNumberFormat(&#x27;@&#x27;);
   var def = ss.getSheetByName(&#x27;Sheet1&#x27;);
   if (def) ss.deleteSheet(def);
 }
@@ -549,6 +642,28 @@ function readAttendance_(ss) {
   return rows;
 }
 
+function readBreaks_(ss) {
+  var sh = ss.getSheetByName(BRK_SHEET);
+  if (!sh) return [];
+  var v = sh.getDataRange().getValues();
+  var rows = [];
+  for (var i = 1; i &lt; v.length; i++) {
+    var dateVal = v[i][0];
+    var dateKey = dateVal instanceof Date ? dateKeyFromDate_(dateVal) : String(dateVal == null ? &#x27;&#x27; : dateVal).trim();
+    var code = String(v[i][1] == null ? &#x27;&#x27; : v[i][1]).trim();
+    if (!dateKey || !code) continue;
+    rows.push({
+      date: dateKey,
+      code: code,
+      name: String(v[i][2] == null ? &#x27;&#x27; : v[i][2]).trim(),
+      start: timeText_(v[i][3]),
+      end: timeText_(v[i][4]),
+      _row: i + 1
+    });
+  }
+  return rows;
+}
+
 function timeText_(val) {
   if (val instanceof Date) return hm_(val);
   return String(val == null ? &#x27;&#x27; : val).trim();
@@ -574,7 +689,7 @@ function getMyDay(code) {
   var emps = readEmployees_(ss);
   var emp = findEmployee_(emps, code);
   if (!emp) return { ok: false, message: &#x27;الاسم مش موجود في القائمة. كلم مدير المنطقة.&#x27; };
-  var list = dayStatus_(emps, readAttendance_(ss), todayKey);
+  var list = dayStatus_(emps, readAttendance_(ss), todayKey, readBreaks_(ss), hm_(now));
   for (var i = 0; i &lt; list.length; i++) {
     if (String(list[i].code) === String(emp.code)) {
       return { ok: true, day: list[i], today: todayKey, now: hm_(now) };
@@ -593,20 +708,35 @@ function markAttendance(code, action) {
     var nowHm = hm_(now);
     var emps = readEmployees_(ss);
     var rows = readAttendance_(ss);
-    var res = applyAction_(rows, emps, code, action, todayKey, nowHm);
+    var brks = readBreaks_(ss);
+    var res = applyAction_(rows, emps, code, action, todayKey, nowHm, brks);
     if (!res.ok) return res;
 
     var sh = ss.getSheetByName(ATT_SHEET);
     var r = res.row;
-    if (r._row) {
-      sh.getRange(r._row, 3, 1, 4).setValues([[r.name, r.status, r.in, r.out]]);
-    } else {
-      sh.appendRow([r.date, r.code, r.name, r.status, r.in, r.out]);
+    if (r) {
+      if (r._row) {
+        sh.getRange(r._row, 3, 1, 4).setValues([[r.name, r.status, r.in, r.out]]);
+      } else {
+        sh.appendRow([r.date, r.code, r.name, r.status, r.in, r.out]);
+      }
+      sh.getRange(&#x27;A:A&#x27;).setNumberFormat(&#x27;@&#x27;);
+      sh.getRange(&#x27;E:F&#x27;).setNumberFormat(&#x27;@&#x27;);
     }
-    sh.getRange(&#x27;A:A&#x27;).setNumberFormat(&#x27;@&#x27;);
-    sh.getRange(&#x27;E:F&#x27;).setNumberFormat(&#x27;@&#x27;);
 
-    var list = dayStatus_(emps, readAttendance_(ss), todayKey);
+    var touched = res.breaks || [];
+    if (touched.length) {
+      var bsh = ss.getSheetByName(BRK_SHEET);
+      for (var t = 0; t &lt; touched.length; t++) {
+        var b = touched[t];
+        if (b._row) bsh.getRange(b._row, 3, 1, 3).setValues([[b.name, b.start, b.end]]);
+        else bsh.appendRow([b.date, b.code, b.name, b.start, b.end]);
+      }
+      bsh.getRange(&#x27;A:A&#x27;).setNumberFormat(&#x27;@&#x27;);
+      bsh.getRange(&#x27;D:E&#x27;).setNumberFormat(&#x27;@&#x27;);
+    }
+
+    var list = dayStatus_(emps, readAttendance_(ss), todayKey, readBreaks_(ss), nowHm);
     var day = null;
     for (var i = 0; i &lt; list.length; i++) {
       if (String(list[i].code) === String(code)) day = list[i];
@@ -685,7 +815,7 @@ function managerData(token) {
   var now = new Date();
   var todayKey = dateKeyFromDate_(now);
   var emps = readEmployees_(ss);
-  var list = dayStatus_(emps, readAttendance_(ss), todayKey);
+  var list = dayStatus_(emps, readAttendance_(ss), todayKey, readBreaks_(ss), hm_(now));
   list.sort(function (a, b) { return a.name.localeCompare(b.name, &#x27;ar&#x27;); });
   var all = [];
   for (var i = 0; i &lt; emps.length; i++) all.push({ code: emps[i].code, name: emps[i].name });
@@ -774,6 +904,11 @@ function __resetAll() {
       if (att) {
         att.clear();
         att.getRange(1, 1, 1, 6).setValues([[&#x27;التاريخ&#x27;, &#x27;الكود&#x27;, &#x27;الاسم&#x27;, &#x27;الحالة&#x27;, &#x27;حضور&#x27;, &#x27;انصراف&#x27;]]);
+      }
+      var brk = ss.getSheetByName(BRK_SHEET);
+      if (brk) {
+        brk.clear();
+        brk.getRange(1, 1, 1, 5).setValues([[&#x27;التاريخ&#x27;, &#x27;الكود&#x27;, &#x27;الاسم&#x27;, &#x27;بداية البريك&#x27;, &#x27;نهاية البريك&#x27;]]);
       }
       setupSheets_(ss);
     } catch (err) {
