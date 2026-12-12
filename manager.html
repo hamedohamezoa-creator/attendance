@@ -37,6 +37,41 @@
   .ghead .gt{font-size:13.5px; font-weight:800; color:#93c5fd}
   .ghead .gn{font-size:11.5px; color:var(--muted); white-space:nowrap}
   .gbody .emp:first-child{border-top:0}
+  .chips-row{display:flex; gap:8px; overflow-x:auto; padding:2px 0 4px; margin-top:10px; -webkit-overflow-scrolling:touch}
+  .bchip{flex:0 0 auto; background:#0c1014; border:1px solid var(--line); color:var(--txt);
+    border-radius:999px; padding:8px 12px; font-size:12.5px; font-weight:700; white-space:nowrap}
+  .bchip.on{background:rgba(59,130,246,.18); border-color:rgba(59,130,246,.6); color:#bfdbfe}
+  .bchip b{font-weight:800}
+  #roomWrap{position:relative; margin-top:10px; border-radius:16px; overflow:hidden; background:#0b0f13;
+    border:1px solid var(--line)}
+  #room{display:block; width:100%; height:250px}
+  .roomNote{position:absolute; bottom:8px; right:10px; font-size:11px; color:#64748b}
+  .bsec{margin-top:16px}
+  .bhead{display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:8px}
+  .bhead .bn{font-size:14px; font-weight:800; color:#93c5fd}
+  .bhead .bc{font-size:11.5px; color:var(--muted); white-space:nowrap}
+  .tiles{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+  .tile{position:relative; border-radius:14px; padding:10px 11px; border:1px solid var(--line);
+    background:#0c1014; transition:background .25s,border-color .25s,box-shadow .25s,opacity .25s}
+  .tile .tn{font-size:13.5px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .tile .tr{font-size:11px; color:var(--muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .tile .ts{display:flex; align-items:center; gap:6px; margin-top:7px; font-size:12px; font-weight:700}
+  .dot{width:8px; height:8px; border-radius:50%; background:#475569; flex:0 0 auto}
+  .tile.lit{background:rgba(34,197,94,.13); border-color:rgba(34,197,94,.55);
+    box-shadow:0 0 0 1px rgba(34,197,94,.18), 0 0 18px rgba(34,197,94,.18)}
+  .tile.lit .dot{background:#22c55e; box-shadow:0 0 8px #22c55e}
+  .tile.lit .ts{color:#86efac}
+  .tile.brk{background:rgba(245,158,11,.10); border-color:rgba(245,158,11,.45); opacity:.74}
+  .tile.brk .dot{background:#f59e0b}
+  .tile.brk .ts{color:#fcd34d}
+  .tile.off{opacity:.45}
+  .tile.off .ts{color:#94a3b8}
+  .tile.vac{background:rgba(59,130,246,.10); border-color:rgba(59,130,246,.35); opacity:.82}
+  .tile.vac .dot{background:#60a5fa}
+  .tile.vac .ts{color:#93c5fd}
+  .tile.abs{opacity:.4; border-style:dashed}
+  .tile .otb{position:absolute; top:8px; left:8px; font-size:10px; font-weight:800; color:#fcd34d;
+    background:rgba(245,158,11,.16); border-radius:999px; padding:2px 6px}
   .sheet{position:fixed; inset:0; background:rgba(6,9,12,.74); display:flex; align-items:flex-end;
     justify-content:center; z-index:60; padding:12px}
   .sheetBox{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px;
@@ -147,6 +182,16 @@
       </div>
     </div>
 
+    <div class="card" id="branchCard">
+      <h3 style="margin:0">الفروع</h3>
+      <div class="muted" id="branchHint" style="margin-top:4px"></div>
+      <div class="chips-row hidden" id="branchChips"></div>
+      <div id="roomWrap" class="hidden"><canvas id="room"></canvas>
+        <div class="roomNote">الحالة من البصمات المسجلة — مش تتبع موقع</div></div>
+      <div class="muted" id="roomLast" style="margin-top:6px"></div>
+      <div id="branchList"></div>
+    </div>
+
     <div class="card">
       <h3>الموظفين النهاردة</h3>
       <div id="empList"></div>
@@ -220,6 +265,7 @@
 
   <div class="toast" id="toast"></div>
 
+<script src="three.min.js"></script>
 <script src="config.js"></script>
 <script>
 (function () {
@@ -493,6 +539,9 @@
     $('cVac').textContent = s.vacation || 0;
     $('cAbsent').textContent = s.absent || 0;
 
+    show('branchCard', !isPast);
+    if (!isPast) renderBranchBoard(data);
+
     var branches = data.branches || [];
     lastBranches = branches;
     fillRoles($('newRole'), $('newRole').value);
@@ -690,6 +739,389 @@
     } catch (err) { toast(errText(err), true); }
   }
 
+  /* -------------------------------------------------- لوحة الفروع */
+
+  function minsOf(hm) {
+    if (!hm) return 0;
+    var p = String(hm).split(':');
+    if (p.length < 2) return 0;
+    var h = parseInt(p[0], 10), m = parseInt(p[1], 10);
+    if (isNaN(h) || isNaN(m)) return 0;
+    return h * 60 + m;
+  }
+
+  function durText(min) {
+    if (!(min > 0)) return 'لسه';
+    if (min < 60) return min + ' د';
+    var h = Math.floor(min / 60), m = min % 60;
+    return h + ' س' + (m ? ' ' + m + ' د' : '');
+  }
+
+  /** حالة الموظف على لوحة الفروع: منور / بريك / انصرف / dayoff / لم يحضر */
+  function tileState(e, nowMin) {
+    if (e.status === 'vacation') return { cls: 'vac', label: 'dayoff', sub: '' };
+    if (e.outTime) return { cls: 'off', label: 'انصرف', sub: e.outTime };
+    if (e.breakOpen) return { cls: 'brk', label: 'بريك', sub: durText(nowMin - minsOf(e.breakOpen)) };
+    if (e.inTime) return { cls: 'lit', label: 'منور', sub: durText(nowMin - minsOf(e.inTime)) };
+    return { cls: 'abs', label: 'لم يحضر', sub: '' };
+  }
+
+  function tilePrio(cls) {
+    return cls === 'lit' ? 0 : cls === 'brk' ? 1 : cls === 'vac' ? 2 : cls === 'abs' ? 3 : 4;
+  }
+
+  /* ---------------------------------------------- غرفة الفرع (3D) */
+
+  var ROOM = { ready: false, renderer: null, scene: null, camera: null, figures: {}, branch: null, sig: '', three: null, groups: [] };
+
+  function webglOk() {
+    try {
+      var c = document.createElement('canvas');
+      return !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl')));
+    } catch (e) { return false; }
+  }
+
+  function nameLabel(T, name) {
+    var c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 96;
+    var g = c.getContext('2d');
+    var tex = new T.CanvasTexture(c);
+    tex.minFilter = T.LinearFilter;
+    var sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    sp.scale.set(2.9, 0.87, 1);
+    sp.userData.draw = function (stateWord) {
+      g.clearRect(0, 0, 320, 96);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = 'bold 30px Tahoma, Arial, sans-serif';
+      var w = Math.min(300, Math.max(g.measureText(name).width, g.measureText(stateWord).width) + 30);
+      g.fillStyle = 'rgba(8,12,16,.80)';
+      g.fillRect((320 - w) / 2, 6, w, 84);
+      g.fillStyle = '#e9eef5';
+      g.fillText(name, 160, 32);
+      g.font = 'bold 24px Tahoma, Arial, sans-serif';
+      g.fillStyle = '#9fb3c8';
+      g.fillText(stateWord, 160, 66);
+      tex.needsUpdate = true;
+    };
+    sp.userData.draw('');
+    return sp;
+  }
+
+  function buildFigure(T, name) {
+    var grp = new T.Group();
+    var bodyMat = new T.MeshLambertMaterial({ color: 0x8fa2b8, transparent: true, opacity: 1 });
+    var body = new T.Mesh(new T.CapsuleGeometry(0.32, 0.56, 3, 8), bodyMat);
+    body.position.y = 0.78;
+    var headMat = new T.MeshLambertMaterial({ color: 0xcfd8e3, transparent: true, opacity: 1 });
+    var head = new T.Mesh(new T.SphereGeometry(0.24, 8, 6), headMat);
+    head.position.y = 1.46;
+    var ringMat = new T.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.9, side: T.DoubleSide });
+    var ring = new T.Mesh(new T.RingGeometry(0.42, 0.56, 18), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.02;
+    var lab = nameLabel(T, name);
+    lab.position.y = 2.35;
+    grp.add(body);
+    grp.add(head);
+    grp.add(ring);
+    grp.add(lab);
+    return { group: grp, bodyMat: bodyMat, headMat: headMat, ring: ring, label: lab };
+  }
+
+  var STATE_WORD = { lit: 'بصم in', brk: 'بريك', off: 'انصرف', vac: 'dayoff', abs: 'مفيش بصمة' };
+
+  function setFigure(f, cls) {
+    var lit = cls === 'lit', brk = cls === 'brk', off = cls === 'off', vac = cls === 'vac';
+    f.group.visible = true;
+    f.ring.visible = lit;
+    var word = STATE_WORD[cls] || '';
+    if (f.word !== word) { f.word = word; f.label.userData.draw(word); }
+    f.bodyMat.color.setHex(lit ? 0x8fb7ff : vac ? 0x3b82f6 : 0x59636f);
+    f.headMat.color.setHex(lit ? 0xe8f0ff : vac ? 0x7aa7f0 : 0x8b96a3);
+    var op = lit ? 1 : brk ? 0.6 : off ? 0.34 : vac ? 0.42 : 0.16;
+    f.bodyMat.opacity = op;
+    f.headMat.opacity = op;
+    f.label.material.opacity = lit ? 1 : 0.5;
+  }
+
+  function buildRoom(items) {
+    var T = ROOM.three;
+    var scene = new T.Scene();
+    scene.background = new T.Color(0x0b0f13);
+    scene.add(new T.HemisphereLight(0x9ecbff, 0x0a0d11, 1.05));
+    var dir = new T.DirectionalLight(0xffffff, 0.5);
+    dir.position.set(6, 12, 8);
+    scene.add(dir);
+
+    var floor = new T.Mesh(new T.PlaneGeometry(13, 10), new T.MeshLambertMaterial({ color: 0x121a23 }));
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+    var grid = new T.GridHelper(13, 13, 0x2a5578, 0x1a2a38);
+    grid.position.y = 0.012;
+    scene.add(grid);
+
+    var wallMat = new T.MeshLambertMaterial({ color: 0x1b2530 });
+    var back = new T.Mesh(new T.BoxGeometry(13, 1.7, 0.25), wallMat);
+    back.position.set(0, 0.85, -5);
+    scene.add(back);
+    var side = new T.Mesh(new T.BoxGeometry(0.25, 1.7, 10), wallMat);
+    side.position.set(-6.5, 0.85, 0);
+    scene.add(side);
+    var side2 = new T.Mesh(new T.BoxGeometry(0.25, 1.7, 10), wallMat);
+    side2.position.set(6.5, 0.85, 0);
+    scene.add(side2);
+
+    var deskTop = new T.MeshLambertMaterial({ color: 0x243140 });
+    var deskLeg = new T.MeshLambertMaterial({ color: 0x1a2330 });
+    var monMat = new T.MeshLambertMaterial({ color: 0x2f4a63 });
+
+    var n = items.length || 1;
+    var cols = Math.min(4, n);
+    var rows = Math.ceil(n / cols);
+    ROOM.figures = {};
+    items.forEach(function (e, i) {
+      var cx = i % cols, rz = Math.floor(i / cols);
+      var x = (cx - (cols - 1) / 2) * 2.5;
+      var z = (rz - (rows - 1) / 2) * 2.4;
+
+      var top = new T.Mesh(new T.BoxGeometry(1.5, 0.07, 0.62), deskTop);
+      top.position.set(x, 0.62, z - 0.9);
+      scene.add(top);
+      var legs = new T.Mesh(new T.BoxGeometry(0.12, 0.62, 0.5), deskLeg);
+      legs.position.set(x, 0.31, z - 0.9);
+      scene.add(legs);
+      var mon = new T.Mesh(new T.BoxGeometry(0.44, 0.3, 0.05), monMat);
+      mon.position.set(x, 0.82, z - 1.0);
+      scene.add(mon);
+
+      var f = buildFigure(T, e.name);
+      f.group.position.set(x, 0, z);
+      scene.add(f.group);
+      ROOM.figures[String(e.code)] = f;
+    });
+
+    ROOM.scene = scene;
+    ROOM.camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+    ROOM.camera.position.set(8.4, 9.2, 8.4);
+    ROOM.camera.lookAt(0, 0.5, 0);
+    resizeRoom();
+  }
+
+  function resizeRoom() {
+    if (!ROOM.renderer) return;
+    var cv = $('room');
+    var w = cv.clientWidth || 340;
+    var h = cv.clientHeight || 250;
+    var aspect = w / h;
+    var half = 5.6;
+    var cam = ROOM.camera;
+    cam.left = -half * aspect;
+    cam.right = half * aspect;
+    cam.top = half;
+    cam.bottom = -half;
+    cam.updateProjectionMatrix();
+    ROOM.renderer.setSize(w, h, false);
+    ROOM.renderer.render(ROOM.scene, ROOM.camera);
+  }
+
+  function initRoom() {
+    if (ROOM.ready) return true;
+    if (!window.THREE || !webglOk()) return false;
+    try {
+      var T = window.THREE;
+      var cv = $('room');
+      var r = new T.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'low-power' });
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      ROOM.three = T;
+      ROOM.renderer = r;
+      ROOM.ready = true;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function render3D(data) {
+    if (!initRoom()) { renderBranches(data); return; }
+    show('roomWrap', true);
+    show('branchChips', true);
+    $('branchList').innerHTML = '';
+
+    var nowMin = minsOf(data.now || '');
+    var list = data.employees || [];
+    var known = data.branches || [];
+    var by = {};
+    var order = [];
+    list.forEach(function (e) {
+      var b = e.branch || '';
+      if (!by[b]) { by[b] = []; order.push(b); }
+      by[b].push(e);
+    });
+    order.sort(function (a, b) {
+      if (!a && b) return 1;
+      if (a && !b) return -1;
+      var ia = known.indexOf(a), ib = known.indexOf(b);
+      if (ia < 0) ia = 99;
+      if (ib < 0) ib = 99;
+      return (ia - ib) || String(a).localeCompare(String(b), 'ar');
+    });
+
+    if (!order.length) {
+      show('roomWrap', false);
+      $('branchHint').textContent = 'مفيش موظفين لسه.';
+      return;
+    }
+    if (order.indexOf(ROOM.branch) < 0) {
+      var best = order[0], bestLit = -1;
+      order.forEach(function (b) {
+        var lit = by[b].filter(function (e) { return tileState(e, nowMin).cls === 'lit'; }).length;
+        if (lit > bestLit) { bestLit = lit; best = b; }
+      });
+      ROOM.branch = best;
+    }
+
+    var chips = $('branchChips');
+    chips.innerHTML = '';
+    order.forEach(function (b) {
+      var items = by[b];
+      var lit = items.filter(function (e) { return tileState(e, nowMin).cls === 'lit'; }).length;
+      var brk = items.filter(function (e) { return tileState(e, nowMin).cls === 'brk'; }).length;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bchip' + (b === ROOM.branch ? ' on' : '');
+      btn.textContent = (b || 'بدون فرع') + ' · ' + lit + ' جوه' + (brk ? ' · ' + brk + ' بريك' : '');
+      btn.addEventListener('click', function () {
+        ROOM.branch = b;
+        ROOM.sig = '';
+        render3D(data);
+      });
+      chips.appendChild(btn);
+    });
+
+    var items = by[ROOM.branch] || [];
+    var sig = ROOM.branch + '|' + items.map(function (e) { return e.code; }).join(',');
+    if (sig !== ROOM.sig) {
+      ROOM.sig = sig;
+      buildRoom(items);
+    }
+    items.forEach(function (e) {
+      var f = ROOM.figures[String(e.code)];
+      if (f) setFigure(f, tileState(e, nowMin).cls);
+    });
+    ROOM.renderer.render(ROOM.scene, ROOM.camera);
+    $('branchHint').textContent = '';
+    var lastT = '', lastWho = '', lastWhat = '';
+    items.forEach(function (e) {
+      if (e.inTime && e.inTime > lastT) { lastT = e.inTime; lastWho = e.name; lastWhat = 'in'; }
+      if (e.outTime && e.outTime > lastT) { lastT = e.outTime; lastWho = e.name; lastWhat = 'out'; }
+      if (e.breakOpen && e.breakOpen > lastT) { lastT = e.breakOpen; lastWho = e.name; lastWhat = 'بريك'; }
+      if (e.otOpen && e.otOpen > lastT) { lastT = e.otOpen; lastWho = e.name; lastWhat = 'أوفرتايم'; }
+    });
+    $('roomLast').textContent = lastT
+      ? ('آخر حركة مسجلة: ' + lastWho + ' · ' + lastWhat + ' الساعة ' + lastT)
+      : 'مفيش حركات مسجلة النهاردة في الفرع ده.';
+  }
+
+  function renderBranchBoard(data) {
+    if (ROOM.ready || (window.THREE && webglOk())) render3D(data);
+    else { show('roomWrap', false); show('branchChips', false); renderBranches(data); }
+  }
+
+  function renderBranches(data) {
+    var nowMin = minsOf(data.now || '');
+    var list = data.employees || [];
+    var known = data.branches || [];
+    var by = {};
+    var order = [];
+    list.forEach(function (e) {
+      var b = e.branch || '';
+      if (!by[b]) { by[b] = []; order.push(b); }
+      by[b].push(e);
+    });
+    order.sort(function (a, b) {
+      if (!a && b) return 1;
+      if (a && !b) return -1;
+      var ia = known.indexOf(a), ib = known.indexOf(b);
+      if (ia < 0) ia = 99;
+      if (ib < 0) ib = 99;
+      return (ia - ib) || String(a).localeCompare(String(b), 'ar');
+    });
+
+    var box = $('branchList');
+    box.innerHTML = '';
+    var loose = 0;
+
+    order.forEach(function (b) {
+      var items = by[b].slice();
+      items.forEach(function (e) { e._st = tileState(e, nowMin); });
+      items.sort(function (x, y) {
+        var d = tilePrio(x._st.cls) - tilePrio(y._st.cls);
+        if (d) return d;
+        var rx = ROLE_ORDER.indexOf(x.role || ''), ry = ROLE_ORDER.indexOf(y.role || '');
+        if (rx < 0) rx = 9;
+        if (ry < 0) ry = 9;
+        return (rx - ry) || String(x.name).localeCompare(String(y.name), 'ar');
+      });
+      if (!b) loose = items.length;
+
+      var lit = items.filter(function (e) { return e._st.cls === 'lit'; }).length;
+      var brk = items.filter(function (e) { return e._st.cls === 'brk'; }).length;
+
+      var sec = document.createElement('div');
+      sec.className = 'bsec';
+      var head = document.createElement('div');
+      head.className = 'bhead';
+      var t = document.createElement('div');
+      t.className = 'bn';
+      t.textContent = b || 'بدون فرع';
+      var c = document.createElement('div');
+      c.className = 'bc';
+      c.textContent = lit + ' جوه' + (brk ? ' · ' + brk + ' بريك' : '') + ' · ' + items.length;
+      head.appendChild(t);
+      head.appendChild(c);
+      sec.appendChild(head);
+
+      var tiles = document.createElement('div');
+      tiles.className = 'tiles';
+      items.forEach(function (e) {
+        var tile = document.createElement('div');
+        tile.className = 'tile ' + e._st.cls;
+        var n = document.createElement('div');
+        n.className = 'tn';
+        n.textContent = e.name;
+        var r = document.createElement('div');
+        r.className = 'tr';
+        r.textContent = e.role || '';
+        var st = document.createElement('div');
+        st.className = 'ts';
+        var dot = document.createElement('span');
+        dot.className = 'dot';
+        var lab = document.createElement('span');
+        lab.textContent = e._st.label + (e._st.sub ? ' · ' + e._st.sub : '');
+        st.appendChild(dot);
+        st.appendChild(lab);
+        tile.appendChild(n);
+        if (e.role) tile.appendChild(r);
+        tile.appendChild(st);
+        if (e.otOpen) {
+          var ob = document.createElement('div');
+          ob.className = 'otb';
+          ob.textContent = 'أوفرتايم';
+          tile.appendChild(ob);
+        }
+        tiles.appendChild(tile);
+      });
+      sec.appendChild(tiles);
+      box.appendChild(sec);
+    });
+
+    $('branchHint').textContent = loose
+      ? (loose + ' موظف من غير فرع. حدد فرعهم من «الموظفين والقوايم» تحت عشان يتقسموا على الفروع.')
+      : '';
+  }
+
   /** تجميع الموظفين: دور لوحده، ولو فيه أكتر من فرع كل دور بيتقسم على فروعه */
   function renderGroups(list, branches) {
     var multi = (branches || []).length > 1;
@@ -885,6 +1317,13 @@
 
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && token) refresh();
+  });
+
+  window.addEventListener('resize', function () {
+    if (ROOM.ready && !document.getElementById('roomWrap').classList.contains('hidden')) resizeRoom();
+  });
+  window.addEventListener('orientationchange', function () {
+    setTimeout(function () { if (ROOM.ready) resizeRoom(); }, 300);
   });
 
   boot();
