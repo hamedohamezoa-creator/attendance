@@ -94,6 +94,11 @@
     <div class="muted">البرنامج لسه مش متظبط على الموبايل ده.<br>كلم مدير المنطقة.</div>
   </div>
 
+  <div class="card hidden" id="retryCard">
+    <div class="muted" id="retryMsg">مش قادر أوصل للسيرفر.</div>
+    <button class="btn in" id="retryBtn" type="button" style="margin-top:12px">جرب تاني</button>
+  </div>
+
   <div class="card hidden" id="pickCard">
     <label for="empSel">اختار اسمك</label>
     <select id="empSel"><option value="">— اختار اسمك —</option></select>
@@ -172,25 +177,77 @@
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, 3000);
   }
 
-  function api(action, data) {
+  function apiUrl(action, data, extra) {
+    return API + (API.indexOf('?') >= 0 ? '&' : '?') +
+      'action=' + encodeURIComponent(action) +
+      '&data=' + encodeURIComponent(JSON.stringify(data || {})) +
+      '&_=' + Date.now() + (extra || '');
+  }
+
+  function errOf(kind, msg) { var e = new Error(msg || kind); e.kind = kind; return e; }
+
+  function errText(e) {
+    if (!e) return 'حصل خطأ';
+    if (e.kind === 'timeout') return 'النت بطيء، جرب تاني';
+    if (e.kind === 'http') return 'السيرفر رد بخطأ، جرب تاني';
+    if (e.kind === 'net') return 'مش قادر أوصل للسيرفر، اتأكد من النت وجرب تاني';
+    return 'مش قادر أوصل للسيرفر، جرب تاني';
+  }
+
+  // المسار الأساسي: طلب عادي بيرجع JSON
+  function apiFetch(action, data) {
+    return fetch(apiUrl(action, data), { method: 'GET', cache: 'no-store', credentials: 'omit' })
+      .then(function (r) {
+        if (!r.ok) throw errOf('http', 'HTTP ' + r.status);
+        return r.text();
+      })
+      .then(function (t) {
+        try { return JSON.parse(t); } catch (e) { throw errOf('parse', 'رد غير مفهوم'); }
+      });
+  }
+
+  // المسار الاحتياطي: JSONP (لو fetch اتقفل)
+  function apiJsonp(action, data) {
     return new Promise(function (resolve, reject) {
-      if (!API) { reject(new Error('noconfig')); return; }
       var name = 'cb' + Math.random().toString(36).slice(2);
       var script = document.createElement('script');
-      var timer = setTimeout(function () { cleanup(); reject(new Error('timeout')); }, 25000);
+      var timer = setTimeout(function () { cleanup(); reject(errOf('timeout', 'انتهى الوقت')); }, 20000);
       function cleanup() {
         clearTimeout(timer);
         try { delete window[name]; } catch (e) { window[name] = undefined; }
         if (script.parentNode) script.parentNode.removeChild(script);
       }
       window[name] = function (res) { cleanup(); resolve(res); };
-      script.onerror = function () { cleanup(); reject(new Error('net')); };
-      script.src = API + (API.indexOf('?') >= 0 ? '&' : '?') +
-        'action=' + encodeURIComponent(action) +
-        '&callback=' + name +
-        '&data=' + encodeURIComponent(JSON.stringify(data || {})) +
-        '&_=' + Date.now();
+      script.onerror = function () { cleanup(); reject(errOf('net', 'script load failed')); };
+      script.src = apiUrl(action, data, '&callback=' + name);
       document.body.appendChild(script);
+    });
+  }
+
+  function apiOnce(action, data) {
+    if (!API) return Promise.reject(errOf('noconfig', 'no api'));
+    return apiFetch(action, data).catch(function () {
+      return apiJsonp(action, data);
+    });
+  }
+
+  // محاولة + إعادة محاولة واحدة تلقائية
+  function api(action, data) {
+    return apiOnce(action, data).catch(function (e1) {
+      return new Promise(function (res) { setTimeout(res, 900); })
+        .then(function () { return apiOnce(action, data); })
+        .catch(function () { throw e1; });
+    });
+  }
+
+  // لو config.js جاي من كاش قديم، نجيبه تاني بطلب جديد
+  function loadConfigBusted() {
+    return new Promise(function (resolve) {
+      var s = document.createElement('script');
+      s.src = 'config.js?v=' + Date.now();
+      s.onload = function () { resolve((window.APP_CONFIG && window.APP_CONFIG.API_URL) || ''); };
+      s.onerror = function () { resolve(''); };
+      document.head.appendChild(s);
     });
   }
 
@@ -252,7 +309,7 @@
       state.day = res.day;
       render();
     } catch (e) {
-      toast(e.message === 'timeout' ? 'النت بطيء، جرب تاني' : 'مش قادر أوصل للسيرفر', true);
+      toast(errText(e), true);
     }
   }
 
@@ -269,7 +326,12 @@
   async function boot() {
     tick();
     setInterval(tick, 15000);
+    show('retryCard', false);
 
+    if (!API) { API = await loadConfigBusted(); }
+    if (!API) {
+      try { API = localStorage.getItem('att_api') || ''; } catch (e) { API = ''; }
+    }
     if (!API) { show('loading', false); show('notconnected', true); return; }
 
     show('loading', true);
@@ -278,8 +340,9 @@
       res = await api('employeeList');
     } catch (e) {
       show('loading', false);
-      toast('مش قادر أوصل للسيرفر. اتأكد من النت.', true);
-      show('pickCard', true);
+      show('pickCard', false);
+      show('retryCard', true);
+      toast(errText(e), true);
       return;
     }
     show('loading', false);
@@ -312,6 +375,12 @@
   }
 
   /* ---------------------------------------------------------- الأحداث */
+
+  $('retryBtn').addEventListener('click', function () {
+    show('retryCard', false);
+    show('loading', true);
+    boot();
+  });
 
   $('empSel').addEventListener('change', function () {
     var v = this.value;
@@ -354,7 +423,7 @@
         toast((res && res.message) || 'مش قادر أسجل', true);
       }
     } catch (e) {
-      toast(e.message === 'timeout' ? 'النت بطيء، جرب تاني' : 'مش قادر أوصل للسيرفر', true);
+      toast(errText(e), true);
     } finally {
       setBusy(false);
     }
