@@ -50,6 +50,9 @@
   .chip.vacation{background:rgba(59,130,246,.15); color:#93c5fd}
   .chip.absent{background:rgba(148,163,184,.12); color:#cbd5e1}
   .inline{display:flex; gap:8px}
+  .dayrow{display:flex; gap:8px; align-items:center; margin-top:12px}
+  .dayrow input{flex:1; padding:10px}
+  .dayrow .ghost{height:38px; padding:0 12px; font-size:16px}
   .inline input{flex:1}
   .toast{position:fixed; inset-inline:14px; bottom:calc(20px + env(safe-area-inset-bottom));
     background:#1f2937; border:1px solid var(--line); padding:14px 16px; border-radius:14px;
@@ -113,6 +116,13 @@
           <button class="ghost" id="logoutBtn" type="button">خروج</button>
         </div>
       </div>
+      <div class="dayrow">
+        <button class="ghost" id="prevDay" type="button">‹</button>
+        <input type="date" id="dayPick">
+        <button class="ghost" id="nextDay" type="button">›</button>
+        <button class="ghost" id="todayBtn" type="button">اليوم</button>
+      </div>
+      <div class="muted" id="dayNote" style="margin-top:8px"></div>
       <div class="chips">
         <div class="stat p"><b id="cPresent">0</b><span>حاضر</span></div>
         <div class="stat o"><b id="cOut">0</b><span>انصرف</span></div>
@@ -168,6 +178,7 @@
   var API = API_FROM_CONFIG ? window.APP_CONFIG.API_URL : '';
   if (!API) { try { API = localStorage.getItem('att_api') || ''; } catch (e) { API = ''; } }
 
+  var viewDate = '';
   var token = '';
   try { token = sessionStorage.getItem('att_token') || ''; } catch (e) {}
   var pollTimer = null;
@@ -373,16 +384,22 @@
   function startPoll() {
     stopPoll();
     pollTimer = setInterval(function () {
-      if (!document.hidden) refresh();
+      if (!document.hidden && (!viewDate || viewDate === todayKeyLocal())) refresh();
     }, 20000);
   }
   function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+  function todayKeyLocal() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
 
   async function refresh() {
     if (!token) return false;
     var res;
     try {
-      res = await api('managerData', { token: token });
+      if (viewDate && viewDate !== todayKeyLocal()) res = await api('managerDay', { token: token, date: viewDate });
+      else res = await api('managerData', { token: token });
     } catch (e) {
       toast(errText(e), true);
       return false;
@@ -413,8 +430,12 @@
   }
 
   function render(data) {
-    $('lastUpd').textContent = data.now || '—';
-    $('hdrTime').textContent = arDate(data.today);
+    var shownDate = data.date || data.today || todayKeyLocal();
+    var isPast = shownDate !== todayKeyLocal();
+    $('dayPick').value = shownDate;
+    $('dayNote').textContent = isPast ? ('سجل محفوظ — ' + arDate(shownDate)) : '';
+    $('lastUpd').textContent = isPast ? '—' : (data.now || '—');
+    $('hdrTime').textContent = arDate(shownDate);
     var s = data.summary || {};
     $('cPresent').textContent = s.present || 0;
     $('cOut').textContent = s.out || 0;
@@ -464,6 +485,29 @@
         bl2.style.color = '#c4b5fd';
         bl2.textContent = 'بريك ' + e.breakCount + ' مرة · ' + e.breakMin + ' د';
         right.appendChild(bl2);
+      }
+      if (e.otOpen) {
+        var ol = document.createElement('div');
+        ol.className = 'tm';
+        ol.style.marginTop = '2px';
+        ol.style.color = '#fcd34d';
+        ol.textContent = 'أوفرتايم شغال من ' + e.otOpen;
+        right.appendChild(ol);
+      } else if (e.otCount) {
+        var ol2 = document.createElement('div');
+        ol2.className = 'tm';
+        ol2.style.marginTop = '2px';
+        ol2.style.color = '#fcd34d';
+        ol2.textContent = 'أوفرتايم ' + e.otMin + ' د';
+        right.appendChild(ol2);
+      }
+      if (e.gone) {
+        var gn = document.createElement('div');
+        gn.className = 'tm';
+        gn.style.marginTop = '2px';
+        gn.style.color = '#94a3b8';
+        gn.textContent = '(اتشال من القايمة)';
+        right.appendChild(gn);
       }
       row.appendChild(left);
       row.appendChild(right);
@@ -544,6 +588,23 @@
   });
 
   $('refreshBtn').addEventListener('click', function () { refresh(); });
+
+  $('dayPick').addEventListener('change', function () {
+    viewDate = this.value || '';
+    refresh();
+  });
+
+  function shiftDay(delta) {
+    var base = $('dayPick').value || todayKeyLocal();
+    var p = base.split('-');
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    d.setDate(d.getDate() + delta);
+    viewDate = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    refresh();
+  }
+  $('prevDay').addEventListener('click', function () { shiftDay(-1); });
+  $('nextDay').addEventListener('click', function () { shiftDay(1); });
+  $('todayBtn').addEventListener('click', function () { viewDate = ''; refresh(); });
 
   $('copyBtn').addEventListener('click', function () {
     var txt = $('shareLink').textContent;
