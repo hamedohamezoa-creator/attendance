@@ -751,6 +751,37 @@ function changeCredentials(token, currentPass, newUser, newPass) {
   saveCreds_(newUser, newPass);
   return { ok: true, token: makeToken_(newUser), message: &#x27;تم تغيير بيانات الدخول.&#x27; };
 }
+
+/**
+ * للمسؤول فقط: بيمسح كل البيانات وحساب المدير ويبدأ من الأول.
+ * بيتشغل من محرر Apps Script بس (اختيار الدالة ثم Run) — مش متاح من الموقع.
+ */
+function __resetAll() {
+  var p = props_();
+  p.deleteProperty(&#x27;MGR_USER&#x27;);
+  p.deleteProperty(&#x27;MGR_SALT&#x27;);
+  p.deleteProperty(&#x27;MGR_HASH&#x27;);
+  var id = p.getProperty(SPREADSHEET_PROP);
+  if (id) {
+    try {
+      var ss = SpreadsheetApp.openById(id);
+      var emp = ss.getSheetByName(EMP_SHEET);
+      var att = ss.getSheetByName(ATT_SHEET);
+      if (emp) {
+        emp.clear();
+        emp.getRange(1, 1, 1, 4).setValues([[&#x27;الكود&#x27;, &#x27;الاسم&#x27;, &#x27;الحالة&#x27;, &#x27;تاريخ الإضافة&#x27;]]);
+      }
+      if (att) {
+        att.clear();
+        att.getRange(1, 1, 1, 6).setValues([[&#x27;التاريخ&#x27;, &#x27;الكود&#x27;, &#x27;الاسم&#x27;, &#x27;الحالة&#x27;, &#x27;حضور&#x27;, &#x27;انصراف&#x27;]]);
+      }
+      setupSheets_(ss);
+    } catch (err) {
+      // لو الشيت اتشال، مش مشكلة
+    }
+  }
+  return &#x27;reset done&#x27;;
+}
 </pre>
 </body>
 </html>
